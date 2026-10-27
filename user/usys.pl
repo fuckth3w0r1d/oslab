@@ -43,3 +43,7 @@ entry("sbrk");
 entry("pause");
 entry("uptime");
 entry("sync");
+
+# OSlab5
+entry("sigalarm");
+entry("sigreturn");

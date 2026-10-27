@@ -110,3 +110,23 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+// OSlab5 add sigalarm and sigreturn
+uint64
+sys_sigalarm(void)
+{ 
+  int ticks;
+  uint64 addr;
+  argint(0, &ticks);
+  argaddr(1, &addr);
+  myproc() -> alarm_int = ticks;
+  myproc() -> fn_handler = addr;
+
+  return 0;
+}
+
+uint64
+sys_sigreturn(void)
+{
+  return 0;
+}

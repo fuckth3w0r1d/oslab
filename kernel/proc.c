@@ -146,6 +146,9 @@ found:
   p->context.ra = (uint64)forkret;
   p->context.sp = p->kstack + PGSIZE;
 
+  // initialize the alarm ticks
+  p->pass_ticks = 0;
+
   return p;
 }
 
