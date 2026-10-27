@@ -85,6 +85,7 @@ usertrap(void)
   if (which_dev == 2){
     p->pass_ticks++;
     if(p->alarm_int > 0 && p->pass_ticks == p->alarm_int){
+      memmove(p->trapframe_alarm, p->trapframe, 512);  
       p->trapframe->epc = p->fn_handler;
     } else{
       yield();

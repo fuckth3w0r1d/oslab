@@ -105,4 +105,6 @@ struct proc {
   int alarm_int;               // alarm interval
   uint64 fn_handler;            // ptr to function handler
   int pass_ticks;              // number of ticks have passed
+  struct trapframe *trapframe_alarm;  // save the trapframe before alarm
+
 };

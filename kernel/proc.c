@@ -146,8 +146,12 @@ found:
   p->context.ra = (uint64)forkret;
   p->context.sp = p->kstack + PGSIZE;
 
-  // initialize the alarm ticks
-  p->pass_ticks = 0;
+  // allocate a trapframe page for copying the pre trapframe
+  if ((p->trapframe_alarm = (struct trapframe *)kalloc()) == 0){
+    freeproc(p);
+    release(&p->lock);
+    return 0;
+  }
 
   return p;
 }
@@ -171,6 +175,10 @@ freeproc(struct proc *p)
   p->killed = 0;
   p->xstate = 0;
   p->state = UNUSED;
+  
+  if (p->trapframe_alarm)
+    kfree((void *)p->trapframe_alarm);
+  p->trapframe_alarm = 0;
 }
 
 // Create a user page table for a given process, with no user memory,

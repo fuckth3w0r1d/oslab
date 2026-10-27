@@ -117,16 +117,20 @@ sys_sigalarm(void)
 { 
   int ticks;
   uint64 addr;
+  struct proc* p = myproc();
   argint(0, &ticks);
   argaddr(1, &addr);
-  myproc() -> alarm_int = ticks;
-  myproc() -> fn_handler = addr;
-
+  p->alarm_int = ticks;
+  p->fn_handler = addr;
+  p->pass_ticks = 0;
   return 0;
 }
 
 uint64
 sys_sigreturn(void)
 {
-  return 0;
+  struct proc* p = myproc();
+  memmove(p->trapframe, p->trapframe_alarm, 512);
+  p->pass_ticks = 0;
+  return p->trapframe->a0;
 }
