@@ -18,9 +18,10 @@ impl Sem {
     }
 
     /// P 操作：计数为 0 时阻塞等待，否则减 1
-    fn wait(&self) {
+    fn wait(&self, wait_msg: &str) {
         let mut c = self.count.lock().unwrap();
         while *c == 0 {
+            println!("{wait_msg}");
             c = self.cv.wait(c).unwrap();
         }
         *c -= 1;
@@ -42,7 +43,7 @@ struct BoundedBuffer<T> {
     capacity: usize,
 }
 
-impl<T> BoundedBuffer<T> {
+impl<T: std::fmt::Debug> BoundedBuffer<T> {
     fn new(capacity: usize) -> Self {
         Self {
             buffer: Mutex::new(VecDeque::with_capacity(capacity)),
@@ -52,27 +53,43 @@ impl<T> BoundedBuffer<T> {
         }
     }
 
-    fn produce(&self, item: T) -> usize {
-        self.empty.wait(); // P(empty)：等待空位
-        let len = {
+    fn produce(&self, producer_id: usize, item: T) {
+        self.empty.wait(&format!(
+            "[生产者 {producer_id}] 缓冲区已满 ({0}/{0})，P(empty) 阻塞等待空位...",
+            self.capacity
+        )); // P(empty)：等待空位
+        {
             let mut buf = self.buffer.lock().unwrap(); // 互斥访问缓冲区
             assert!(buf.len() < self.capacity, "buffer overflow!");
+            let label = format!("{item:?}");
             buf.push_back(item);
-            buf.len()
-        }; // MutexGuard 在此 drop，自动解锁
+            // 在持锁临界区内打印日志，保证输出顺序与真实操作顺序严格一致
+            println!(
+                "[生产者 {producer_id}] 生产产品 {label} -> 缓冲区长度: {}/{}",
+                buf.len(),
+                self.capacity
+            );
+        } // MutexGuard 在此 drop，自动解锁
         self.full.post(); // V(full)：通知消费者有新数据
-        len
     }
 
-    fn consume(&self) -> (T, usize) {
-        self.full.wait(); // P(full)：等待有数据
-        let (item, len) = {
+    fn consume(&self, consumer_id: usize) -> T {
+        self.full.wait(&format!(
+            "  [消费者 {consumer_id}] 缓冲区已空 (0/{})，P(full) 阻塞等待数据...",
+            self.capacity
+        )); // P(full)：等待有数据
+        let item = {
             let mut buf = self.buffer.lock().unwrap(); // 互斥访问缓冲区
             let item = buf.pop_front().expect("buffer underflow!");
-            (item, buf.len())
+            println!(
+                "  [消费者 {consumer_id}] 消费产品 {item:?} -> 缓冲区剩余: {}/{}",
+                buf.len(),
+                self.capacity
+            );
+            item
         };
         self.empty.post(); // V(empty)：通知生产者有空位
-        (item, len)
+        item
     }
 }
 
@@ -91,28 +108,27 @@ fn main() {
     let total_consumed = Arc::new(Mutex::new(0usize));
     let mut handles = Vec::new();
 
-    // 启动生产者线程
+    // 启动生产者线程（生产较快，必然先填满 4/4 并触发 P(empty) 阻塞）
     for pid in 0..NUM_PRODUCERS {
         let q = Arc::clone(&queue);
         handles.push(thread::spawn(move || {
             for seq in 1..=ITEMS_PER_PRODUCER {
-                let len = q.produce((pid, seq));
-                println!("[生产者 {pid}] 生产产品 ({pid}, {seq}) -> 缓冲区长度: {len}/{CAPACITY}");
-                thread::sleep(Duration::from_millis(20));
+                q.produce(pid, (pid, seq));
+                thread::sleep(Duration::from_millis(10));
             }
         }));
     }
 
-    // 启动消费者线程
+    // 启动消费者线程（先短暂延迟，让生产者先填满缓冲区，再慢速消费）
     for cid in 0..NUM_CONSUMERS {
         let q = Arc::clone(&queue);
         let cnt = Arc::clone(&total_consumed);
         handles.push(thread::spawn(move || {
+            thread::sleep(Duration::from_millis(80));
             for _ in 0..ITEMS_PER_CONSUMER {
-                let ((pid, seq), len) = q.consume();
-                println!("  [消费者 {cid}] 消费产品 ({pid}, {seq}) -> 缓冲区剩余: {len}/{CAPACITY}");
+                let _item = q.consume(cid);
                 *cnt.lock().unwrap() += 1;
-                thread::sleep(Duration::from_millis(35));
+                thread::sleep(Duration::from_millis(60));
             }
         }));
     }
