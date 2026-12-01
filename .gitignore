@@ -1,0 +1,17 @@
+# Rust / Cargo 构建产物
+target/
+# 本仓库无第三方依赖，如追求最简可取消下方注释忽略 Cargo.lock
+# Cargo.lock
+
+# Linux 内核模块 (Kbuild) 构建产物
+*.o
+*.ko
+*.mod
+*.mod.c
+*.cmd
+.*.cmd
+.module-common.o
+Module.symvers
+modules.order
+Module.markers
+.tmp_versions/
