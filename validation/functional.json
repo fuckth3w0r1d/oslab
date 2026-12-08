@@ -1,0 +1,15 @@
+{
+  "lab": 1,
+  "label": "functional",
+  "passed": true,
+  "commands": [
+    "echo MIGRATION_COPY | task1",
+    "echo redirection > src1",
+    "task1 < src1 > dst1",
+    "cat dst1",
+    "task1 < README > copyreadme",
+    "wc README copyreadme"
+  ],
+  "seconds": 0.9,
+  "cpus": 3
+}

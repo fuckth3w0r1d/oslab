@@ -1,0 +1,23 @@
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ echo MIGRATION_COPY | task1
+echo MIGRATION_COPY | task1
+MIGRATION_COPY
+$ echo redirection > src1
+echo redirection > src1
+$ task1 < src1 > dst1
+task1 < src1 > dst1
+$ cat dst1
+cat dst1
+redirection
+$ task1 < README > copyreadme
+task1 < README > copyreadme
+$ wc README copyreadme
+wc README copyreadme
+48 336 2441 README
+48 336 2441 copyreadme
+$ xQEMU: Terminated
