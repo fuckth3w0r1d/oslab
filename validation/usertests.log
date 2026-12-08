@@ -1,0 +1,361 @@
+
+xv6 kernel is booting
+
+init: starting sh
+$ usertests reparent
+usertests reparent
+usertests starting
+test reparent: OK
+ALL TESTS PASSED
+$ usertests -q
+usertests -q
+usertests starting
+test copyin: OK
+test copyout: OK
+test copyinstr1: OK
+test copyinstr2: OK
+test copyinstr3: OK
+test rwsbrk: OK
+test truncate1: OK
+test truncate2: OK
+test truncate3: OK
+test openiput: OK
+test exitiput: OK
+test iput: OK
+test opentest: OK
+test writetest: OK
+test writebig: OK
+test createtest: OK
+test dirtest: OK
+test exectest: OK
+test pipe1: OK
+test killstatus: OK
+test preempt: kill... wait... OK
+test exitwait: OK
+test reparent: OK
+test twochildren: OK
+test forkfork: OK
+test forkforkfork: OK
+test reparent2: OK
+test mem: OK
+test sharedfd: OK
+test fourfiles: OK
+test createdelete: OK
+test unlinkread: OK
+test linktest: OK
+test concreate: OK
+test linkunlink: OK
+test subdir: OK
+test bigwrite: OK
+test bigfile: OK
+test fourteen: OK
+test rmdot: OK
+test dirfile: OK
+test iref: OK
+test forktest: OK
+test sbrkbasic: OK
+test sbrkmuch: OK
+test kernmem: usertrap(): unexpected scause 0xd pid=6768
+            sepc=0x1a86 stval=0x80000000
+usertrap(): unexpected scause 0xd pid=6769
+            sepc=0x1a86 stval=0x8000c350
+usertrap(): unexpected scause 0xd pid=6770
+            sepc=0x1a86 stval=0x800186a0
+usertrap(): unexpected scause 0xd pid=6771
+            sepc=0x1a86 stval=0x800249f0
+usertrap(): unexpected scause 0xd pid=6772
+            sepc=0x1a86 stval=0x80030d40
+usertrap(): unexpected scause 0xd pid=6773
+            sepc=0x1a86 stval=0x8003d090
+usertrap(): unexpected scause 0xd pid=6774
+            sepc=0x1a86 stval=0x800493e0
+usertrap(): unexpected scause 0xd pid=6775
+            sepc=0x1a86 stval=0x80055730
+usertrap(): unexpected scause 0xd pid=6776
+            sepc=0x1a86 stval=0x80061a80
+usertrap(): unexpected scause 0xd pid=6777
+            sepc=0x1a86 stval=0x8006ddd0
+usertrap(): unexpected scause 0xd pid=6778
+            sepc=0x1a86 stval=0x8007a120
+usertrap(): unexpected scause 0xd pid=6779
+            sepc=0x1a86 stval=0x80086470
+usertrap(): unexpected scause 0xd pid=6780
+            sepc=0x1a86 stval=0x800927c0
+usertrap(): unexpected scause 0xd pid=6781
+            sepc=0x1a86 stval=0x8009eb10
+usertrap(): unexpected scause 0xd pid=6782
+            sepc=0x1a86 stval=0x800aae60
+usertrap(): unexpected scause 0xd pid=6783
+            sepc=0x1a86 stval=0x800b71b0
+usertrap(): unexpected scause 0xd pid=6784
+            sepc=0x1a86 stval=0x800c3500
+usertrap(): unexpected scause 0xd pid=6785
+            sepc=0x1a86 stval=0x800cf850
+usertrap(): unexpected scause 0xd pid=6786
+            sepc=0x1a86 stval=0x800dbba0
+usertrap(): unexpected scause 0xd pid=6787
+            sepc=0x1a86 stval=0x800e7ef0
+usertrap(): unexpected scause 0xd pid=6788
+            sepc=0x1a86 stval=0x800f4240
+usertrap(): unexpected scause 0xd pid=6789
+            sepc=0x1a86 stval=0x80100590
+usertrap(): unexpected scause 0xd pid=6790
+            sepc=0x1a86 stval=0x8010c8e0
+usertrap(): unexpected scause 0xd pid=6791
+            sepc=0x1a86 stval=0x80118c30
+usertrap(): unexpected scause 0xd pid=6792
+            sepc=0x1a86 stval=0x80124f80
+usertrap(): unexpected scause 0xd pid=6793
+            sepc=0x1a86 stval=0x801312d0
+usertrap(): unexpected scause 0xd pid=6794
+            sepc=0x1a86 stval=0x8013d620
+usertrap(): unexpected scause 0xd pid=6795
+            sepc=0x1a86 stval=0x80149970
+usertrap(): unexpected scause 0xd pid=6796
+            sepc=0x1a86 stval=0x80155cc0
+usertrap(): unexpected scause 0xd pid=6797
+            sepc=0x1a86 stval=0x80162010
+usertrap(): unexpected scause 0xd pid=6798
+            sepc=0x1a86 stval=0x8016e360
+usertrap(): unexpected scause 0xd pid=6799
+            sepc=0x1a86 stval=0x8017a6b0
+usertrap(): unexpected scause 0xd pid=6800
+            sepc=0x1a86 stval=0x80186a00
+usertrap(): unexpected scause 0xd pid=6801
+            sepc=0x1a86 stval=0x80192d50
+usertrap(): unexpected scause 0xd pid=6802
+            sepc=0x1a86 stval=0x8019f0a0
+usertrap(): unexpected scause 0xd pid=6803
+            sepc=0x1a86 stval=0x801ab3f0
+usertrap(): unexpected scause 0xd pid=6804
+            sepc=0x1a86 stval=0x801b7740
+usertrap(): unexpected scause 0xd pid=6805
+            sepc=0x1a86 stval=0x801c3a90
+usertrap(): unexpected scause 0xd pid=6806
+            sepc=0x1a86 stval=0x801cfde0
+usertrap(): unexpected scause 0xd pid=6807
+            sepc=0x1a86 stval=0x801dc130
+OK
+test MAXVAplus: usertrap(): unexpected scause 0xf pid=6809
+            sepc=0x1b16 stval=0x4000000000
+usertrap(): unexpected scause 0xf pid=6810
+            sepc=0x1b16 stval=0x8000000000
+usertrap(): unexpected scause 0xf pid=6811
+            sepc=0x1b16 stval=0x10000000000
+usertrap(): unexpected scause 0xf pid=6812
+            sepc=0x1b16 stval=0x20000000000
+usertrap(): unexpected scause 0xf pid=6813
+            sepc=0x1b16 stval=0x40000000000
+usertrap(): unexpected scause 0xf pid=6814
+            sepc=0x1b16 stval=0x80000000000
+usertrap(): unexpected scause 0xf pid=6815
+            sepc=0x1b16 stval=0x100000000000
+usertrap(): unexpected scause 0xf pid=6816
+            sepc=0x1b16 stval=0x200000000000
+usertrap(): unexpected scause 0xf pid=6817
+            sepc=0x1b16 stval=0x400000000000
+usertrap(): unexpected scause 0xf pid=6818
+            sepc=0x1b16 stval=0x800000000000
+usertrap(): unexpected scause 0xf pid=6819
+            sepc=0x1b16 stval=0x1000000000000
+usertrap(): unexpected scause 0xf pid=6820
+            sepc=0x1b16 stval=0x2000000000000
+usertrap(): unexpected scause 0xf pid=6821
+            sepc=0x1b16 stval=0x4000000000000
+usertrap(): unexpected scause 0xf pid=6822
+            sepc=0x1b16 stval=0x8000000000000
+usertrap(): unexpected scause 0xf pid=6823
+            sepc=0x1b16 stval=0x10000000000000
+usertrap(): unexpected scause 0xf pid=6824
+            sepc=0x1b16 stval=0x20000000000000
+usertrap(): unexpected scause 0xf pid=6825
+            sepc=0x1b16 stval=0x40000000000000
+usertrap(): unexpected scause 0xf pid=6826
+            sepc=0x1b16 stval=0x80000000000000
+usertrap(): unexpected scause 0xf pid=6827
+            sepc=0x1b16 stval=0x100000000000000
+usertrap(): unexpected scause 0xf pid=6828
+            sepc=0x1b16 stval=0x200000000000000
+usertrap(): unexpected scause 0xf pid=6829
+            sepc=0x1b16 stval=0x400000000000000
+usertrap(): unexpected scause 0xf pid=6830
+            sepc=0x1b16 stval=0x800000000000000
+usertrap(): unexpected scause 0xf pid=6831
+            sepc=0x1b16 stval=0x1000000000000000
+usertrap(): unexpected scause 0xf pid=6832
+            sepc=0x1b16 stval=0x2000000000000000
+usertrap(): unexpected scause 0xf pid=6833
+            sepc=0x1b16 stval=0x4000000000000000
+usertrap(): unexpected scause 0xf pid=6834
+            sepc=0x1b16 stval=0x8000000000000000
+OK
+test sbrkfail: OK
+test sbrkarg: OK
+test validatetest: OK
+test bsstest: OK
+test bigargtest: OK
+test argptest: OK
+test stacktest: usertrap(): unexpected scause 0xd pid=6850
+            sepc=0x1b6a stval=0x11e80
+OK
+test nowrite: usertrap(): unexpected scause 0xf pid=6852
+            sepc=0x1c10 stval=0x0
+usertrap(): unexpected scause 0xf pid=6853
+            sepc=0x1c10 stval=0x80000000
+usertrap(): unexpected scause 0xf pid=6854
+            sepc=0x1c10 stval=0x3fffffe000
+usertrap(): unexpected scause 0xf pid=6855
+            sepc=0x1c10 stval=0x3ffffff000
+usertrap(): unexpected scause 0xf pid=6856
+            sepc=0x1c10 stval=0x4000000000
+usertrap(): unexpected scause 0xf pid=6857
+            sepc=0x1c10 stval=0xffffffffffffffff
+OK
+test pgbug: OK
+test sbrkbugs: usertrap(): unexpected scause 0xc pid=6860
+            sepc=0x54ca stval=0x54ca
+usertrap(): unexpected scause 0xc pid=6861
+            sepc=0x54ca stval=0x54ca
+usertrap(): unexpected scause 0xd pid=6862
+            sepc=0x5416 stval=0x12e98
+OK
+test sbrklast: OK
+test sbrk8000: OK
+test badarg: OK
+test lazy_alloc: OK
+test lazy_unmap: usertrap(): unexpected scause 0xf pid=6868
+            sepc=0x480e stval=0x14000
+usertrap(): unexpected scause 0xf pid=6869
+            sepc=0x480e stval=0x1014000
+usertrap(): unexpected scause 0xf pid=6870
+            sepc=0x480e stval=0x2014000
+usertrap(): unexpected scause 0xf pid=6871
+            sepc=0x480e stval=0x3014000
+usertrap(): unexpected scause 0xf pid=6872
+            sepc=0x480e stval=0x4014000
+usertrap(): unexpected scause 0xf pid=6873
+            sepc=0x480e stval=0x5014000
+usertrap(): unexpected scause 0xf pid=6874
+            sepc=0x480e stval=0x6014000
+usertrap(): unexpected scause 0xf pid=6875
+            sepc=0x480e stval=0x7014000
+usertrap(): unexpected scause 0xf pid=6876
+            sepc=0x480e stval=0x8014000
+usertrap(): unexpected scause 0xf pid=6877
+            sepc=0x480e stval=0x9014000
+usertrap(): unexpected scause 0xf pid=6878
+            sepc=0x480e stval=0xa014000
+usertrap(): unexpected scause 0xf pid=6879
+            sepc=0x480e stval=0xb014000
+usertrap(): unexpected scause 0xf pid=6880
+            sepc=0x480e stval=0xc014000
+usertrap(): unexpected scause 0xf pid=6881
+            sepc=0x480e stval=0xd014000
+usertrap(): unexpected scause 0xf pid=6882
+            sepc=0x480e stval=0xe014000
+usertrap(): unexpected scause 0xf pid=6883
+            sepc=0x480e stval=0xf014000
+usertrap(): unexpected scause 0xf pid=6884
+            sepc=0x480e stval=0x10014000
+usertrap(): unexpected scause 0xf pid=6885
+            sepc=0x480e stval=0x11014000
+usertrap(): unexpected scause 0xf pid=6886
+            sepc=0x480e stval=0x12014000
+usertrap(): unexpected scause 0xf pid=6887
+            sepc=0x480e stval=0x13014000
+usertrap(): unexpected scause 0xf pid=6888
+            sepc=0x480e stval=0x14014000
+usertrap(): unexpected scause 0xf pid=6889
+            sepc=0x480e stval=0x15014000
+usertrap(): unexpected scause 0xf pid=6890
+            sepc=0x480e stval=0x16014000
+usertrap(): unexpected scause 0xf pid=6891
+            sepc=0x480e stval=0x17014000
+usertrap(): unexpected scause 0xf pid=6892
+            sepc=0x480e stval=0x18014000
+usertrap(): unexpected scause 0xf pid=6893
+            sepc=0x480e stval=0x19014000
+usertrap(): unexpected scause 0xf pid=6894
+            sepc=0x480e stval=0x1a014000
+usertrap(): unexpected scause 0xf pid=6895
+            sepc=0x480e stval=0x1b014000
+usertrap(): unexpected scause 0xf pid=6896
+            sepc=0x480e stval=0x1c014000
+usertrap(): unexpected scause 0xf pid=6897
+            sepc=0x480e stval=0x1d014000
+usertrap(): unexpected scause 0xf pid=6898
+            sepc=0x480e stval=0x1e014000
+usertrap(): unexpected scause 0xf pid=6899
+            sepc=0x480e stval=0x1f014000
+usertrap(): unexpected scause 0xf pid=6900
+            sepc=0x480e stval=0x20014000
+usertrap(): unexpected scause 0xf pid=6901
+            sepc=0x480e stval=0x21014000
+usertrap(): unexpected scause 0xf pid=6902
+            sepc=0x480e stval=0x22014000
+usertrap(): unexpected scause 0xf pid=6903
+            sepc=0x480e stval=0x23014000
+usertrap(): unexpected scause 0xf pid=6904
+            sepc=0x480e stval=0x24014000
+usertrap(): unexpected scause 0xf pid=6905
+            sepc=0x480e stval=0x25014000
+usertrap(): unexpected scause 0xf pid=6906
+            sepc=0x480e stval=0x26014000
+usertrap(): unexpected scause 0xf pid=6907
+            sepc=0x480e stval=0x27014000
+usertrap(): unexpected scause 0xf pid=6908
+            sepc=0x480e stval=0x28014000
+usertrap(): unexpected scause 0xf pid=6909
+            sepc=0x480e stval=0x29014000
+usertrap(): unexpected scause 0xf pid=6910
+            sepc=0x480e stval=0x2a014000
+usertrap(): unexpected scause 0xf pid=6911
+            sepc=0x480e stval=0x2b014000
+usertrap(): unexpected scause 0xf pid=6912
+            sepc=0x480e stval=0x2c014000
+usertrap(): unexpected scause 0xf pid=6913
+            sepc=0x480e stval=0x2d014000
+usertrap(): unexpected scause 0xf pid=6914
+            sepc=0x480e stval=0x2e014000
+usertrap(): unexpected scause 0xf pid=6915
+            sepc=0x480e stval=0x2f014000
+usertrap(): unexpected scause 0xf pid=6916
+            sepc=0x480e stval=0x30014000
+usertrap(): unexpected scause 0xf pid=6917
+            sepc=0x480e stval=0x31014000
+usertrap(): unexpected scause 0xf pid=6918
+            sepc=0x480e stval=0x32014000
+usertrap(): unexpected scause 0xf pid=6919
+            sepc=0x480e stval=0x33014000
+usertrap(): unexpected scause 0xf pid=6920
+            sepc=0x480e stval=0x34014000
+usertrap(): unexpected scause 0xf pid=6921
+            sepc=0x480e stval=0x35014000
+usertrap(): unexpected scause 0xf pid=6922
+            sepc=0x480e stval=0x36014000
+usertrap(): unexpected scause 0xf pid=6923
+            sepc=0x480e stval=0x37014000
+usertrap(): unexpected scause 0xf pid=6924
+            sepc=0x480e stval=0x38014000
+usertrap(): unexpected scause 0xf pid=6925
+            sepc=0x480e stval=0x39014000
+usertrap(): unexpected scause 0xf pid=6926
+            sepc=0x480e stval=0x3a014000
+usertrap(): unexpected scause 0xf pid=6927
+            sepc=0x480e stval=0x3b014000
+usertrap(): unexpected scause 0xf pid=6928
+            sepc=0x480e stval=0x3c014000
+usertrap(): unexpected scause 0xf pid=6929
+            sepc=0x480e stval=0x3d014000
+usertrap(): unexpected scause 0xf pid=6930
+            sepc=0x480e stval=0x3e014000
+usertrap(): unexpected scause 0xf pid=6931
+            sepc=0x480e stval=0x3f014000
+OK
+test lazy_copy: OK
+test lazy_copyinstr: OK
+test lazy_sbrk: OK
+test partial_write: OK
+test unlinkcwd: OK
+ALL TESTS PASSED
+$ xQEMU: Terminated

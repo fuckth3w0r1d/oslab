@@ -290,6 +290,8 @@ ifeq ($(LAB),syscall)
 	UEXTRA += user/exec.sh
 endif
 
+UPROGS += $U/_symlinktest
+
 fs.img: mkfs/mkfs README $(UEXTRA) $(UPROGS)
 	mkfs/mkfs fs.img README $(UEXTRA) $(UPROGS)
 

@@ -1,0 +1,17 @@
+{
+  "lab": 9,
+  "label": "functional",
+  "passed": true,
+  "commands": [
+    "symlinktest",
+    "echo linkdata > target",
+    "ln -s /target /shortcut",
+    "cat shortcut",
+    "rm target",
+    "cat shortcut",
+    "echo replaced > target",
+    "cat shortcut"
+  ],
+  "seconds": 1.9,
+  "cpus": 3
+}

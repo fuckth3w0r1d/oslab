@@ -1,0 +1,30 @@
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ symlinktest
+symlinktest
+Start: test symlinks
+test symlinks: ok
+Start: test concurrent symlinks
+test concurrent symlinks: ok
+$ echo linkdata > target
+echo linkdata > target
+$ ln -s /target /shortcut
+ln -s /target /shortcut
+$ cat shortcut
+cat shortcut
+linkdata
+$ rm target
+rm target
+$ cat shortcut
+cat shortcut
+cat: cannot open shortcut
+$ echo replaced > target
+echo replaced > target
+$ cat shortcut
+cat shortcut
+replaced
+$ xQEMU: Terminated
