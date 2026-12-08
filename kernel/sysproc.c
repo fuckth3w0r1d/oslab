@@ -107,10 +107,59 @@ sys_vmprint(void)
 #endif
 
 #ifdef LAB_PGTBL
-int
+uint64
 sys_pgaccess(void)
 {
-  // lab pgtbl: your code here.
+  uint64 start;
+  uint64 maskaddr;
+  int n;
+
+  struct proc *p = myproc();
+  pagetable_t pagetable = p->pagetable;
+
+  unsigned char mask[128] = {0};
+
+  argaddr(0, &start);
+  argint(1, &n);
+  argaddr(2, &maskaddr);
+
+  if (n <= 0 || n > sizeof(mask) * 8)
+    return -1;
+
+  start = PGROUNDDOWN(start);
+
+  if (start >= MAXVA ||
+      (uint64)n * PGSIZE > MAXVA - start)
+    return -1;
+
+  for (int i = 0; i < n; i++) {
+    uint64 va = start + (uint64)i * PGSIZE;
+
+    pte_t *pte = walk(pagetable, va, 0);
+
+    if (pte == 0 ||
+        !(*pte & PTE_V) ||
+        !(*pte & PTE_U) ||
+        !(*pte & (PTE_R | PTE_W | PTE_X)))
+      return -1;
+
+    if (*pte & PTE_A) {
+      mask[i / 8] |= (1U << (i % 8));
+    }
+  }
+
+  if (copyout(pagetable, p->sz, maskaddr,
+              (char *)mask, (n + 7) / 8) < 0)
+    return -1;
+
+  for (int i = 0; i < n; i++) {
+    uint64 va = start + (uint64)i * PGSIZE;
+
+    pte_t *pte = walk(pagetable, va, 0);
+
+    *pte &= ~PTE_A;
+  }
+
   return 0;
 }
 #endif
