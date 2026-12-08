@@ -1,0 +1,10 @@
+{
+  "lab": 4,
+  "label": "functional",
+  "passed": true,
+  "commands": [
+    "ksupertest"
+  ],
+  "seconds": 0.3,
+  "cpus": 3
+}

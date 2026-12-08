@@ -244,3 +244,5 @@ void            netinit(void);
 void            net_rx(char *buf, int len);
 
 #endif
+
+int ksupercheck_kernel(void);

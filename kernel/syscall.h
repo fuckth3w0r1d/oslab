@@ -40,3 +40,5 @@
 #define SYS_cpupin    37
 #define SYS_pgaccess  38
 #define SYS_ksupernpte  39
+
+#define SYS_ksupercheck 40

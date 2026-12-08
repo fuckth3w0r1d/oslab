@@ -1,0 +1,23 @@
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ ksupertest
+ksupertest
+
+=== Kernel superpage test ===
+[PASS] kernel text: PA, page size, R-X permissions
+2MB sample: va=0x0000000080200000 pa=0x0000000080200000 perm=6
+2MB sample: va=0x0000000080400000 pa=0x0000000080400000 perm=6
+2MB sample: va=0x0000000080600000 pa=0x0000000080600000 perm=6
+[PASS] kernel data/RAM: PA, page size, RW- permissions
+[PASS] UART: 4KB mapping
+[PASS] VIRTIO: 4KB mapping
+[PASS] trampoline: 4KB, correct PA, R-X permissions
+RAM 4KB mappings: 512
+RAM 2MB mappings: 63
+[PASS] aligned 2MB RAM blocks and 4KB boundaries checked
+ksupertest: ALL CHECKS PASSED
+$ xQEMU: Terminated

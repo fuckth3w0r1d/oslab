@@ -153,3 +153,6 @@ sys_cpupin(void)
   return 0;
 }
 #endif
+
+uint64
+sys_ksupercheck(void) { return ksupercheck_kernel(); }
