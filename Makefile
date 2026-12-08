@@ -280,6 +280,8 @@ ifeq ($(LAB),util)
 	UEXTRA += user/findtest.sh
 	UEXTRA += user/sixfive.txt
 	UPROGS += $U/_memdump
+	UPROGS += $U/_print_dog
+	UPROGS += $U/_primes
 endif
 ifeq ($(LAB),syscall)
 	UEXTRA += user/exec.sh
