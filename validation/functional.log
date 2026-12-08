@@ -1,0 +1,46 @@
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 3 starting
+hart 2 starting
+init: starting sh
+$ rwlktest
+rwlktest
+rwspinlock_test: step 1: initrwlock
+rwspinlock_test: step 2: concurrent read_acquire
+rwspinlock_test: step 3: concurrent read_release
+rwspinlock_test: step 4: wait-free read acquire/release
+rwspinlock_test: step 5: prepare read_acquire for writer priority test
+rwspinlock_test: step 6: writer priority test
+rwspinlock_test: step 7: checking for concurrent readers/writers
+rwspinlock_test: step 8: checking for concurrent writers
+rwspinlock_test: step 9: acquiring multiple locks
+rwspinlock_test: step 10: releasing multiple locks
+rwspinlock_test: step 11: prepare read_acquire for multiple writer priority test
+rwspinlock_test: step 12: multiple writer priority test
+rwspinlock_test: step 13: prepare read_acquire for multiple writer priority test
+rwspinlock_test: step 14: multiple writer priority test
+rwspinlock_test: step 15: prepare read_acquire for multiple writer priority test
+rwspinlock_test: step 16: multiple writer priority test
+rwspinlock_test: step 17: prepare read_acquire for multiple writer priority test
+rwspinlock_test: step 18: multiple writer priority test
+rwspinlock_test: step 19: prepare read_acquire for multiple writer priority test
+rwspinlock_test: step 20: multiple writer priority test
+rwspinlock_test: step 21: prepare read_acquire for multiple writer priority test
+rwspinlock_test: step 22: multiple writer priority test
+rwspinlock_test: step 23: prepare read_acquire for multiple writer priority test
+rwspinlock_test: step 24: multiple writer priority test
+rwspinlock_test: step 25: prepare read_acquire for multiple writer priority test
+rwspinlock_test: step 26: multiple writer priority test
+rwspinlock_test: step 27: prepare read_acquire for multiple writer priority test
+rwspinlock_test: step 28: multiple writer priority test
+rwspinlock_test: step 29: prepare read_acquire for multiple writer priority test
+rwspinlock_test: step 30: multiple writer priority test
+rwspinlock_test: step 31: done
+rwspinlock_test(0): 0
+rwspinlock_test(3): 0
+rwspinlock_test(1): 0
+rwspinlock_test(2): 0
+rwlktest: 4/4 CPUs succeeded
+$ xQEMU: Terminated

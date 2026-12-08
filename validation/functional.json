@@ -1,0 +1,10 @@
+{
+  "lab": 7,
+  "label": "functional",
+  "passed": true,
+  "commands": [
+    "rwlktest"
+  ],
+  "seconds": 7.4,
+  "cpus": 4
+}
