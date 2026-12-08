@@ -1,0 +1,10 @@
+{
+  "lab": 5,
+  "label": "functional",
+  "passed": true,
+  "commands": [
+    "call"
+  ],
+  "seconds": 0.3,
+  "cpus": 3
+}
