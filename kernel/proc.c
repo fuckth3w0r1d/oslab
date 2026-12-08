@@ -146,6 +146,10 @@ found:
   p->context.ra = (uint64)forkret;
   p->context.sp = p->kstack + PGSIZE;
 
+  // OSlab3-1
+  // init the syscall_trace = 0 when create the proc
+  p->syscall_trace = 0;
+
   return p;
 }
 
@@ -168,6 +172,8 @@ freeproc(struct proc *p)
   p->killed = 0;
   p->xstate = 0;
   p->state = UNUSED;
+  // OSlab3
+  p->syscall_trace = 0;
 }
 
 // Create a user page table for a given process, with no user memory,
@@ -290,6 +296,10 @@ kfork(void)
   safestrcpy(np->name, p->name, sizeof(p->name));
 
   pid = np->pid;
+
+  // OSlab3
+  // let the child syscall_trace = parent syscall_trace
+  np->syscall_trace = p->syscall_trace;
 
   release(&np->lock);
 

@@ -210,7 +210,8 @@ UPROGS=\
 ifeq ($(LAB),syscall)
 UPROGS += \
 	$U/_attack\
-	$U/_secret
+	$U/_secret\
+	$U/_trace
 endif
 
 ifeq ($(LAB),traps)
