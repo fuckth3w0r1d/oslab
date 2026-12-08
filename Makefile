@@ -204,7 +204,9 @@ UPROGS=\
 	$U/_dorphan\
 	$U/_sync\
 	$U/_firstexp\
-
+	$U/_sleep\
+	$U/_primes\
+	$U/_sixfives\
 
 
 
