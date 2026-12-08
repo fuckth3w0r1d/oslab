@@ -89,3 +89,22 @@ kalloc(void)
   return (void *)r;
 }
 
+uint64
+freemem(void)
+{
+  struct run *r;
+  uint64 n = 0;
+
+  acquire(&kmem.lock);
+
+  r = kmem.freelist;
+
+  while (r) {
+    n++;
+    r = r->next;
+  }
+
+  release(&kmem.lock);
+
+  return n * PGSIZE;
+}
