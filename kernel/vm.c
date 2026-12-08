@@ -301,27 +301,42 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
   pte_t *pte;
   uint64 pa, i;
   uint flags;
-  char *mem;
 
-  for (i = 0; i < sz; i += PGSIZE) {
-    if ((pte = walk(old, i, 0)) == 0)
-      continue; // page table entry hasn't been allocated
-    if ((*pte & PTE_V) == 0)
-      continue; // physical page hasn't been allocated
+  for(i = 0; i < sz; i += PGSIZE){
+    pte = walk(old, i, 0);
+
+    // Preserve holes created by lazy allocation.
+    if(pte == 0)
+      continue;
+
+    if((*pte & PTE_V) == 0)
+      continue;
+
     pa = PTE2PA(*pte);
     flags = PTE_FLAGS(*pte);
-    if ((mem = kalloc()) == 0)
+
+    // Only originally writable pages become COW pages.
+    if(flags & PTE_W)
+      flags = (flags & ~PTE_W) | PTE_COW;
+
+    // Map the same physical page into the child.
+    if(mappages(new, i, PGSIZE, pa, flags) != 0)
       goto err;
-    memmove(mem, (char *)pa, PGSIZE);
-    if (mappages(new, i, PGSIZE, (uint64)mem, flags) != 0) {
-      kfree(mem);
-      goto err;
-    }
+
+    // The child now owns an additional reference.
+    krefinc(pa);
+
+    // Give the parent the same permissions.
+    *pte = PA2PTE(pa) | flags;
   }
+
+  sfence_vma();
   return 0;
 
 err:
+  // Drop every child mapping successfully installed so far.
   uvmunmap(new, 0, i / PGSIZE, 1);
+  sfence_vma();
   return -1;
 }
 
@@ -341,6 +356,54 @@ uvmclear(pagetable_t pagetable, uint64 va)
 // Copy from kernel to user.
 // Copy len bytes from src to virtual address dstva in a given page table.
 // Return 0 on success, -1 on error.
+static uint64
+cowbreak(pagetable_t pagetable, uint64 va)
+{
+  pte_t *pte;
+  uint64 oldpa;
+  uint flags;
+  char *mem;
+
+  if(va >= MAXVA)
+    return 0;
+
+  va = PGROUNDDOWN(va);
+
+  pte = walk(pagetable, va, 0);
+
+  if(pte == 0)
+    return 0;
+
+  // Only a valid, user-accessible, read-only COW page is eligible.
+  if((*pte & PTE_V) == 0 ||
+     (*pte & PTE_U) == 0 ||
+     (*pte & PTE_COW) == 0 ||
+     (*pte & PTE_W) != 0)
+    return 0;
+
+  oldpa = PTE2PA(*pte);
+  flags = PTE_FLAGS(*pte);
+
+  mem = kalloc();
+  if(mem == 0)
+    return 0;
+
+  // Copy the complete old page before changing its mapping.
+  memmove(mem, (void *)oldpa, PGSIZE);
+
+  flags = (flags | PTE_W) & ~PTE_COW;
+
+  // Replace the existing leaf PTE directly.
+  *pte = PA2PTE((uint64)mem) | flags;
+
+  sfence_vma();
+
+  // This process no longer references the old shared page.
+  kfree((void *)oldpa);
+
+  return (uint64)mem;
+}
+
 int
 copyout(pagetable_t pagetable, uint64 psz, uint64 dstva, char *src, uint64 len)
 {
@@ -360,6 +423,11 @@ copyout(pagetable_t pagetable, uint64 psz, uint64 dstva, char *src, uint64 len)
     }
 
     pte = walk(pagetable, va0, 0);
+    if(pte && (*pte & PTE_COW) && !(*pte & PTE_W)) {
+      if(cowbreak(pagetable, va0) == 0) return -1;
+      pte = walk(pagetable, va0, 0);
+      pa0 = PTE2PA(*pte);
+    }
     // forbid copyout over read-only user text pages.
     if ((*pte & PTE_W) == 0)
       return -1;
@@ -458,22 +526,44 @@ copyinstr(pagetable_t pagetable, uint64 psz, char *dst, uint64 srcva,
 uint64
 vmfault(pagetable_t pagetable, uint64 psz, uint64 va, int read)
 {
+  pte_t *pte;
   uint64 mem;
 
-  if (va >= psz)
+  // Check the original fault address before rounding it down.
+  if(va >= MAXVA || va >= psz)
     return 0;
+
   va = PGROUNDDOWN(va);
-  if (ismapped(pagetable, va)) {
+
+  pte = walk(pagetable, va, 0);
+
+  if(pte != 0 && (*pte & PTE_V)){
+    // An existing mapping can only be repaired here for a COW write.
+    if(read == 0 &&
+       (*pte & PTE_U) &&
+       (*pte & PTE_COW) &&
+       ((*pte & PTE_W) == 0)){
+      return cowbreak(pagetable, va);
+    }
+
+    // For example: writing a genuinely read-only text page,
+    // or accessing the non-user stack guard page.
     return 0;
   }
+
+  // Preserve the original lazy-allocation behavior for unmapped pages.
   mem = (uint64)kalloc();
-  if (mem == 0)
+  if(mem == 0)
     return 0;
+
   memset((void *)mem, 0, PGSIZE);
-  if (mappages(pagetable, va, PGSIZE, mem, PTE_W | PTE_U | PTE_R) != 0) {
+
+  if(mappages(pagetable, va, PGSIZE, mem,
+              PTE_R | PTE_W | PTE_U) != 0){
     kfree((void *)mem);
     return 0;
   }
+
   return mem;
 }
 
