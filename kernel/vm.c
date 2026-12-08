@@ -147,11 +147,53 @@ walkaddr(pagetable_t pagetable, uint64 va)
 }
 
 
+// OSlab4
+// print the valid page table
+// use an int to record the level
 #if defined(LAB_PGTBL) || defined(SOL_MMAP) || defined(SOL_COW)
+static void
+vmprint_walk(pagetable_t pagetable, int level, uint64 va)
+{
+  for (int i = 0; i < 512; i++) {
+    pte_t pte = pagetable[i];
+    // check valid
+    if ((pte & PTE_V) == 0) {
+      continue;
+    }
+
+    // print " .." * depth
+    for (int j = 0; j < 3 - level; j++) {
+      printk(" ..");
+    }
+
+    // print page address and permissions (2026 grade-lab-pgtbl requires R/W/X/U)
+    uint64 current_va = va | ((uint64)i << PXSHIFT(level));
+    printk("%p: pte %p pa %p",
+           (void *)current_va,
+           (void *)pte,
+           (void *)PTE2PA(pte));
+    if (PTE_LEAF(pte)) {
+      printk(" ");
+      if (pte & PTE_R) printk("R");
+      if (pte & PTE_W) printk("W");
+      if (pte & PTE_X) printk("X");
+      if (pte & PTE_U) printk("U");
+    }
+    printk("\n");
+
+    // this PTE points to a lower-level page table
+    if ((level > 0) && (!PTE_LEAF(pte))) {
+      uint64 child = PTE2PA(pte);
+      vmprint_walk((pagetable_t)child, level - 1, current_va);
+    }
+  }
+}
+
 void
 vmprint(pagetable_t pagetable)
 {
-  // your code here
+  printk("page table %p\n", pagetable);
+  vmprint_walk(pagetable, 2, 0);
 }
 #endif
 
