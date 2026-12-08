@@ -1,0 +1,53 @@
+
+xv6 kernel is booting
+
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ sleep 0
+sleep 0
+$ sleep 2
+sleep 2
+$ sleep z
+sleep z
+sleep: ticks must be a non-negative integer
+$ primes
+primes
+prime 2
+prime 3
+prime 5
+prime 7
+prime 11
+prime 13
+prime 17
+prime 19
+prime 23
+prime 29
+prime 31
+prime 37
+$ sixfive sixfives.txt
+sixfive sixfives.txt
+10
+12
+25
+30
+42
+60
+5
+6
+15
+18
+24
+25
+0
+$ mkdir ftest
+mkdir ftest
+$ echo needle > ftest/needle
+echo needle > ftest/needle
+$ find . needle
+find . needle
+./ftest/needle
+$ find . needle -exec cat
+find . needle -exec cat
+needle
+$ xQEMU: Terminated

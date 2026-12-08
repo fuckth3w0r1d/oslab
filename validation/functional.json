@@ -1,0 +1,18 @@
+{
+  "lab": 2,
+  "label": "functional",
+  "passed": true,
+  "commands": [
+    "sleep 0",
+    "sleep 2",
+    "sleep z",
+    "primes",
+    "sixfive sixfives.txt",
+    "mkdir ftest",
+    "echo needle > ftest/needle",
+    "find . needle",
+    "find . needle -exec cat"
+  ],
+  "cpus": 3,
+  "seconds": 1.1
+}
