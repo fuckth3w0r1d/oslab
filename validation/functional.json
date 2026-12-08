@@ -1,0 +1,15 @@
+{
+  "lab": 3,
+  "label": "functional",
+  "passed": true,
+  "commands": [
+    "sandbox 0 echo allowed",
+    "sandbox 32768 cat README",
+    "sandbox 2048 sbtest getpid",
+    "sandbox 2 sbtest fork",
+    "sandbox 32768 sbtest escape",
+    "sandbox 32768 sbtest forkpath"
+  ],
+  "seconds": 0.8,
+  "cpus": 3
+}

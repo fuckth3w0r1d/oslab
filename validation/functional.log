@@ -1,0 +1,30 @@
+
+xv6 kernel is booting
+
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ sandbox 0 echo allowed
+sandbox 0 echo allowed
+allowed
+$ sandbox 32768 cat README
+sandbox 32768 cat README
+cat: cannot open README
+$ sandbox 2048 sbtest getpid
+sandbox 2048 sbtest getpid
+sbtest: getpid ret -1
+sbtest: alive
+$ sandbox 2 sbtest fork
+sandbox 2 sbtest fork
+sbtest: fork ret -1
+sbtest: alive
+$ sandbox 32768 sbtest escape
+sandbox 32768 sbtest escape
+sbtest: escape confined
+sbtest: alive
+$ sandbox 32768 sbtest forkpath
+sandbox 32768 sbtest forkpath
+sbtest: forkpath child README denied
+sbtest: forkpath child exec.sh denied
+sbtest: alive
+$ xQEMU: Terminated

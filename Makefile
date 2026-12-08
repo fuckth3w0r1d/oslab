@@ -285,6 +285,8 @@ ifeq ($(LAB),syscall)
 	UEXTRA += user/exec.sh
 endif
 
+UPROGS += $U/_sandbox $U/_sbtest
+
 fs.img: mkfs/mkfs README $(UEXTRA) $(UPROGS)
 	mkfs/mkfs fs.img README $(UEXTRA) $(UPROGS)
 

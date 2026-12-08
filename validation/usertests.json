@@ -1,0 +1,10 @@
+{
+  "lab": 3,
+  "label": "usertests",
+  "passed": true,
+  "commands": [
+    "usertests -q"
+  ],
+  "seconds": 40.8,
+  "cpus": 2
+}
