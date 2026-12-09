@@ -134,12 +134,29 @@ printk(char *fmt, ...)
   return 0;
 }
 
+// 沿着保存在栈帧里的返回地址链向上回溯，打印调用者地址。
+// 每一帧的布局为 [s0 保存值][ra 保存值]，所以 ra 在 fp-8，上一帧 fp 在 fp-16。
+void
+backtrace(void)
+{
+  uint64 fp = r_fp();
+  uint64 base = PGROUNDDOWN(fp);
+  uint64 top = base + PGSIZE;
+
+  printk("backtrace:\n");
+  while (fp >= base && fp < top) {
+    printk("%p\n", (void *)*(uint64 *)(fp - 8));
+    fp = *(uint64 *)(fp - 16);
+  }
+}
+
 void
 panic(char *s)
 {
   panicking = 1;
   printk("panic: ");
   printk("%s\n", s);
+  backtrace();
   panicked = 1; // freeze uart output from other CPUs
   for (;;)
     ;

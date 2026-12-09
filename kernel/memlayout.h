@@ -41,15 +41,23 @@
 // for use by the kernel and user pages
 // from physical address 0x80000000 to PHYSTOP.
 #define KERNBASE 0x80000000L
-#define PHYSTOP  (KERNBASE + 128 * 1024 * 1024)
+// 主要可用内存到 192MB；其上是留给超级页的 64MB 区域。
+#define MEMSTOP (KERNBASE + 192 * 1024 * 1024)
+#define PHYSTOP (KERNBASE + 256 * 1024 * 1024)
 
-// map the trampoline page to the highest address,
-// in both user and kernel space.
+// 用户与内核页表在同一虚拟地址映射的跳板页，位于最高地址。
 #define TRAMPOLINE (MAXVA - PGSIZE)
 
-// map kernel stacks beneath the trampoline,
-// each surrounded by invalid guard pages.
-#define KSTACK(p) (TRAMPOLINE - ((p) + 1) * 2 * PGSIZE)
+// 陷阱页紧贴在跳板页下方；用户可用内存的上界就是陷阱页。
+#define TRAPFRAME (TRAMPOLINE - PGSIZE)
+#define UTOP      (TRAPFRAME)
+
+// 内核栈从陷阱页之下开始，每个进程两页（一页栈，一页保护页）。
+#define KSTACK(p) (TRAPFRAME - ((p) + 1) * 2 * PGSIZE)
+
+// 两个只读共享页放在内核栈带之下的固定地址上，只出现在用户页表里。
+#define USYSCALL  (0x3ffff40000L)
+#define KINFO     (0x3ffff41000L)
 
 // User memory layout.
 // Address zero first:
@@ -58,6 +66,25 @@
 //   fixed-size stack
 //   expandable heap
 //   ...
+//   KINFO, USYSCALL (read-only pages shared with the kernel)
 //   TRAPFRAME (p->trapframe, used by the trampoline)
 //   TRAMPOLINE (the same page as in the kernel)
-#define TRAPFRAME (TRAMPOLINE - PGSIZE)
+
+#ifndef __ASSEMBLER__
+
+struct usyscall {
+  int pid;
+};
+
+struct kinfo {
+  volatile uint64 seq;      // 顺序锁，读取时检查是否变化
+  uint64 ticks;             // 时钟中断计数
+  uint64 syscalls;          // 系统调用总数
+  uint64 freemem;           // 空闲物理内存字节数
+  uint64 nproc;             // 已用进程数
+  uint64 nsuperfree;        // 空闲用户超级页数
+  uint64 cpus;              // CPU 数量
+  uint64 reserved[9];
+};
+
+#endif

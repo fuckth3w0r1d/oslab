@@ -26,6 +26,21 @@ extern char trampoline[]; // trampoline.S
 // must be acquired before any p->lock.
 struct spinlock wait_lock;
 
+// 已经启动的 CPU 个数，由 main() 在每次启动 hart 时递增。
+int ncpu_online = 1;
+
+// 每层的默认时间片（滴答数），越往下越长。
+static int quantum[NPRIO] = {2, 4, 8, 16};
+
+// 老化轮次：由 CPU 0 递增，各 CPU 应用一次就把自己队列里等待的进程
+// 全部提升到第 0 层，避免低层进程被持续到来的高层进程饿死。
+static uint boost_epoch;
+
+static void runq_add(struct proc *, int);
+static struct proc *runq_pick(int);
+static void sched_boost(struct cpu *);
+static int sched_cpu(struct proc *);
+
 // Allocate a page for each process's kernel stack.
 // Map it high in memory, followed by an invalid
 // guard page.
@@ -51,6 +66,11 @@ procinit(void)
 
   initlock(&pid_lock, "nextpid");
   initlock(&wait_lock, "wait_lock");
+  for (int i = 0; i < NCPU; i++) {
+    initlock(&cpus[i].rq.lock, "runq");
+    cpus[i].resched = 0;
+    cpus[i].boost_seen = 0;
+  }
   for (p = proc; p < &proc[NPROC]; p++) {
     initlock(&p->lock, "proc");
     p->state = UNUSED;
@@ -132,6 +152,31 @@ found:
     return 0;
   }
 
+  // sigalarm 用到的现场保存页。
+  if ((p->saved_tf = (struct trapframe *)kalloc()) == 0) {
+    freeproc(p);
+    release(&p->lock);
+    return 0;
+  }
+
+  // 与用户只读共享的 pid 页。
+  if ((p->usyscall = (struct usyscall *)kalloc()) == 0) {
+    freeproc(p);
+    release(&p->lock);
+    return 0;
+  }
+  memset(p->usyscall, 0, PGSIZE);
+  p->usyscall->pid = p->pid;
+
+  // 与用户只读共享的内核信息页。
+  if ((p->kinfo = (struct kinfo *)kalloc()) == 0) {
+    freeproc(p);
+    release(&p->lock);
+    return 0;
+  }
+  memset((void *)p->kinfo, 0, PGSIZE);
+  p->kinfo->cpus = ncpu_online;
+
   // An empty user page table.
   p->pagetable = proc_pagetable(p);
   if (p->pagetable == 0) {
@@ -146,6 +191,19 @@ found:
   p->context.ra = (uint64)forkret;
   p->context.sp = p->kstack + PGSIZE;
 
+  p->trace_mask = 0;
+  p->sandbox_mask = 0;
+  p->sandbox_path[0] = 0;
+  p->alarm_ticks = 0;
+  p->alarm_handler = 0;
+  p->alarm_passed = 0;
+  p->alarm_active = 0;
+  p->prio = 0;
+  p->remaining = quantum[0];
+  p->ticks_used = 0;
+  p->cpu = -1;
+  p->qnext = 0;
+
   return p;
 }
 
@@ -158,6 +216,15 @@ freeproc(struct proc *p)
   if (p->trapframe)
     kfree((void *)p->trapframe);
   p->trapframe = 0;
+  if (p->saved_tf)
+    kfree((void *)p->saved_tf);
+  p->saved_tf = 0;
+  if (p->usyscall)
+    kfree((void *)p->usyscall);
+  p->usyscall = 0;
+  if (p->kinfo)
+    kfree((void *)p->kinfo);
+  p->kinfo = 0;
   if (p->pagetable)
     proc_freepagetable(p->pagetable, p->sz);
   p->pagetable = 0;
@@ -171,7 +238,7 @@ freeproc(struct proc *p)
 }
 
 // Create a user page table for a given process, with no user memory,
-// but with trampoline and trapframe pages.
+// but with trampoline, trapframe and the two shared pages.
 pagetable_t
 proc_pagetable(struct proc *p)
 {
@@ -201,6 +268,23 @@ proc_pagetable(struct proc *p)
     return 0;
   }
 
+  if (mappages(pagetable, USYSCALL, PGSIZE, (uint64)p->usyscall,
+               PTE_R | PTE_U) < 0) {
+    uvmunmap(pagetable, TRAMPOLINE, 1, 0);
+    uvmunmap(pagetable, TRAPFRAME, 1, 0);
+    uvmfree(pagetable, 0);
+    return 0;
+  }
+
+  if (mappages(pagetable, KINFO, PGSIZE, (uint64)p->kinfo, PTE_R | PTE_U) <
+      0) {
+    uvmunmap(pagetable, TRAMPOLINE, 1, 0);
+    uvmunmap(pagetable, TRAPFRAME, 1, 0);
+    uvmunmap(pagetable, USYSCALL, 1, 0);
+    uvmfree(pagetable, 0);
+    return 0;
+  }
+
   return pagetable;
 }
 
@@ -211,6 +295,8 @@ proc_freepagetable(pagetable_t pagetable, uint64 sz)
 {
   uvmunmap(pagetable, TRAMPOLINE, 1, 0);
   uvmunmap(pagetable, TRAPFRAME, 1, 0);
+  uvmunmap(pagetable, USYSCALL, 1, 0);
+  uvmunmap(pagetable, KINFO, 1, 0);
   uvmfree(pagetable, sz);
 }
 
@@ -226,8 +312,10 @@ userinit(void)
   p->cwd = namei("/");
 
   p->state = RUNNABLE;
-
+  int c = sched_cpu(p);
   release(&p->lock);
+
+  runq_add(p, c);
 }
 
 // Grow or shrink user memory by n bytes.
@@ -240,7 +328,7 @@ growproc(int n)
 
   sz = p->sz;
   if (n > 0) {
-    if (sz + n > TRAPFRAME) {
+    if (sz + n > UTOP) {
       return -1;
     }
     if ((sz = uvmalloc(p->pagetable, sz, sz + n, PTE_W)) == 0) {
@@ -281,6 +369,11 @@ kfork(void)
   // Cause fork to return 0 in the child.
   np->trapframe->a0 = 0;
 
+  // 跟踪与沙箱限制同样被继承。
+  np->trace_mask = p->trace_mask;
+  np->sandbox_mask = p->sandbox_mask;
+  safestrcpy(np->sandbox_path, p->sandbox_path, sizeof(np->sandbox_path));
+
   // increment reference counts on open file descriptors.
   for (i = 0; i < NOFILE; i++)
     if (p->ofile[i])
@@ -299,7 +392,10 @@ kfork(void)
 
   acquire(&np->lock);
   np->state = RUNNABLE;
+  int c = sched_cpu(np);
   release(&np->lock);
+
+  runq_add(np, c);
 
   return pid;
 }
@@ -418,13 +514,8 @@ kwait(uint64 addr)
   }
 }
 
-// Per-CPU process scheduler.
-// Each CPU calls scheduler() after setting itself up.
-// Scheduler never returns.  It loops, doing:
-//  - choose a process to run.
-//  - swtch to start running that process.
-//  - eventually that process transfers control
-//    via swtch back to the scheduler.
+// Per-CPU process scheduler: each CPU 只从自己的多级队列取进程，
+// 队列空时从其他 CPU 尾部偷一个。
 void
 scheduler(void)
 {
@@ -441,31 +532,37 @@ scheduler(void)
     intr_on();
     intr_off();
 
-    int found = 0;
-    for (p = proc; p < &proc[NPROC]; p++) {
-      acquire(&p->lock);
-      if (p->state == RUNNABLE) {
-        // Switch to chosen process.  It is the process's job
-        // to release its lock and then reacquire it
-        // before jumping back to us.
-        p->state = RUNNING;
-        c->proc = p;
-        swtch(&c->context, &p->context);
+    c->resched = 0;
+    sched_boost(c);
 
-        // Don't re-enable interrupts on release.
-        mycpu()->intena = 0;
-
-        // Process is done running for now.
-        // It should have changed its p->state before coming back.
-        c->proc = 0;
-        found = 1;
-      }
-      release(&p->lock);
-    }
-    if (found == 0) {
+    p = runq_pick(cpuid());
+    if (p == 0) {
       // nothing to run; stop running on this core until an interrupt.
       asm volatile("wfi");
+      continue;
     }
+
+    acquire(&p->lock);
+    if (p->state != RUNNABLE)
+      panic("runq");
+    p->state = RUNNING;
+    p->cpu = cpuid();
+    c->proc = p;
+
+    swtch(&c->context, &p->context);
+
+    // Don't re-enable interrupts on release.
+    mycpu()->intena = 0;
+
+    // Process is done running for now. It is the process's job to
+    // change p->state before coming back; if it only gave up the cpu,
+    // put it back on the queue of the cpu it ran on.
+    int again = (p->state == RUNNABLE);
+    c->proc = 0;
+    release(&p->lock);
+
+    if (again)
+      runq_add(p, cpuid());
   }
 }
 
@@ -497,6 +594,8 @@ sched(void)
 }
 
 // Give up the CPU for one scheduling round.
+// The process is put back on the run queue by scheduler() once it
+// switches back, so that no cpu holds two locks at the same time.
 void
 yield(void)
 {
@@ -566,10 +665,202 @@ sleep(void)
 
   acquire(&p->lock);
   if (p->chan != 0) {
+    // Blocking before the time slice is used up means the process is
+    // waiting on something else, not burning cpu, so it keeps its
+    // level; a process that never blocks sinks instead.
+    if (p->ticks_used < quantum[p->prio] / 2 && p->prio > 0)
+      p->prio--;
+    p->ticks_used = 0;
+    p->remaining = quantum[p->prio];
+
     p->state = SLEEPING;
     sched();
   }
   release(&p->lock);
+}
+
+// Return the cpu a woken process should be queued on: the one it last
+// ran on, so that its cache content is still warm, else this cpu.
+static int
+sched_cpu(struct proc *p)
+{
+  int id = p->cpu;
+  if (id < 0 || id >= NCPU)
+    return cpuid();
+  return id;
+}
+
+// Append p to level p->prio of the run queue of cpu. Caller must hold
+// p->lock and must not hold any run queue lock.
+static void
+runq_add(struct proc *p, int cpu)
+{
+  struct runq *q = &cpus[cpu].rq;
+  int i = p->prio;
+
+  // 同一个进程同一时刻只能在一个 CPU 的队列里，用原子标志去重。
+  if (__atomic_exchange_n(&p->onq, 1, __ATOMIC_ACQ_REL) != 0)
+    return;
+
+  if (i < 0)
+    i = 0;
+  if (i >= NPRIO)
+    i = NPRIO - 1;
+
+  acquire(&q->lock);
+  p->qnext = 0;
+  if (q->tail[i])
+    q->tail[i]->qnext = p;
+  else
+    q->head[i] = p;
+  q->tail[i] = p;
+  release(&q->lock);
+
+  // Preempt the process running on that cpu if it has a lower priority.
+  if (cpus[cpu].proc && cpus[cpu].proc->prio > i)
+    cpus[cpu].resched = 1;
+}
+
+// Lift every process waiting on this cpu to level 0, at most once per
+// aging epoch.
+static void
+sched_boost(struct cpu *c)
+{
+  struct runq *q = &c->rq;
+  uint epoch = __atomic_load_n(&boost_epoch, __ATOMIC_ACQUIRE);
+
+  if (c->boost_seen == epoch)
+    return;
+
+  acquire(&q->lock);
+  for (int i = 1; i < NPRIO; i++) {
+    for (struct proc *p = q->head[i]; p; p = p->qnext) {
+      p->prio = 0;
+      p->remaining = quantum[0];
+    }
+    if (q->head[i]) {
+      q->tail[i]->qnext = q->head[0];
+      if (q->tail[0] == 0)
+        q->tail[0] = q->tail[i];
+      q->head[0] = q->head[i];
+      q->head[i] = 0;
+      q->tail[i] = 0;
+    }
+  }
+  release(&q->lock);
+
+  c->boost_seen = epoch;
+}
+
+// Take the highest priority process waiting on cpu, then steal from the
+// other cpus if this one has nothing to run.
+static struct proc *
+runq_pick(int cpu)
+{
+  struct runq *q = &cpus[cpu].rq;
+  struct proc *p = 0;
+
+  acquire(&q->lock);
+  for (int i = 0; i < NPRIO; i++) {
+    if (q->head[i] == 0)
+      continue;
+    p = q->head[i];
+    q->head[i] = p->qnext;
+    if (q->head[i] == 0)
+      q->tail[i] = 0;
+    p->qnext = 0;
+    __atomic_store_n(&p->onq, 0, __ATOMIC_RELEASE);
+    break;
+  }
+  release(&q->lock);
+
+  if (p)
+    return p;
+
+  // Work stealing: take the tail of the lowest level of another cpu, so
+  // that the processes that waited longest move and the victim keeps
+  // the ones it is about to run.
+  for (int k = 1; k < NCPU; k++) {
+    struct runq *v = &cpus[(cpu + k) % NCPU].rq;
+
+    acquire(&v->lock);
+    for (int i = NPRIO - 1; i >= 0 && p == 0; i--) {
+      if (v->head[i] == 0)
+        continue;
+      struct proc *prev = 0;
+      struct proc *t = v->head[i];
+      while (t->qnext) {
+        prev = t;
+        t = t->qnext;
+      }
+      if (prev)
+        prev->qnext = 0;
+      else
+        v->head[i] = 0;
+      v->tail[i] = prev;
+      t->qnext = 0;
+      __atomic_store_n(&t->onq, 0, __ATOMIC_RELEASE);
+      p = t;
+    }
+    release(&v->lock);
+
+    if (p)
+      return p;
+  }
+
+  return 0;
+}
+
+// 每个时钟滴答调用：扣减当前进程的时间片，用尽时降级并要求重新调度。
+void
+sched_tick(void)
+{
+  struct proc *p = myproc();
+
+  if (p == 0)
+    return;
+
+  // 时钟中断里不能用 p->lock：进程可能正持有它（例如在 kwait 里扫描），
+  // 同 CPU 重入会死锁。这里只用原子操作更新计时字段，调度决策在
+  // 返回用户态或内核陷阱返回时统一处理。
+  __atomic_fetch_add(&p->ticks_used, 1, __ATOMIC_RELAXED);
+  int rem = __atomic_sub_fetch(&p->remaining, 1, __ATOMIC_RELAXED);
+
+  if (rem > 0)
+    return;
+
+  // 时间片用尽：说明进程一直占用 CPU 而没有阻塞，降一级。
+  int prio = __atomic_load_n(&p->prio, __ATOMIC_RELAXED);
+  int next = prio;
+  if (p != initproc && next < NPRIO - 1)
+    next++;
+  __atomic_store_n(&p->prio, next, __ATOMIC_RELAXED);
+  __atomic_store_n(&p->remaining, quantum[next], __ATOMIC_RELAXED);
+  __atomic_store_n(&p->ticks_used, 0, __ATOMIC_RELAXED);
+  mycpu()->resched = 1;
+}
+
+// 推进一步老化轮次，各 CPU 在下一次调度时应用。
+void
+sched_boost_epoch(void)
+{
+  __atomic_fetch_add(&boost_epoch, 1, __ATOMIC_RELEASE);
+}
+
+// 返回已分配的进程数（含非 UNUSED 的槽位），供 kinfo 使用。
+int
+nproc(void)
+{
+  int n = 0;
+  struct proc *p;
+
+  for (p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+    if (p->state != UNUSED)
+      n++;
+    release(&p->lock);
+  }
+  return n;
 }
 
 // Wake up all processes sleeping on channel chan.
@@ -579,6 +870,8 @@ wakeup(void *chan)
   struct proc *p;
 
   for (p = proc; p < &proc[NPROC]; p++) {
+    int woken = 0;
+
     acquire(&p->lock);
     if (p->chan == chan) {
       // If the process is waiting for wakeups on this channel,
@@ -589,9 +882,13 @@ wakeup(void *chan)
       // go to sleep, also set it back to RUNNING.
       if (p->state == SLEEPING) {
         p->state = RUNNABLE;
+        woken = 1;
       }
     }
     release(&p->lock);
+
+    if (woken)
+      runq_add(p, sched_cpu(p));
   }
 }
 
@@ -604,14 +901,19 @@ kkill(int pid)
   struct proc *p;
 
   for (p = proc; p < &proc[NPROC]; p++) {
+    int woken = 0;
+
     acquire(&p->lock);
     if (p->pid == pid) {
       p->killed = 1;
       if (p->state == SLEEPING) {
         // Wake process from sleep().
         p->state = RUNNABLE;
+        woken = 1;
       }
       release(&p->lock);
+      if (woken)
+        runq_add(p, sched_cpu(p));
       return 0;
     }
     release(&p->lock);
@@ -695,7 +997,6 @@ procdump(void)
       state = states[p->state];
     else
       state = "???";
-    printk("%d %s %s", p->pid, state, p->name);
-    printk("\n");
+    printk("%d %s %s prio %d\n", p->pid, state, p->name, p->prio);
   }
 }

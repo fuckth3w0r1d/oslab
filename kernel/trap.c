@@ -6,7 +6,7 @@
 #include "proc.h"
 #include "defs.h"
 
-struct spinlock tickslock;
+struct rwspinlock tickslock;
 uint ticks;
 
 extern char trampoline[], uservec[];
@@ -19,7 +19,7 @@ extern int devintr();
 void
 trapinit(void)
 {
-  initlock(&tickslock, "time");
+  initrwlock(&tickslock);
 }
 
 // set up to take exceptions and traps while in the kernel.
@@ -75,15 +75,30 @@ usertrap(void)
   } else {
     printk("usertrap(): unexpected scause 0x%lx pid=%d\n", r_scause(), p->pid);
     printk("            sepc=0x%lx stval=0x%lx\n", r_sepc(), r_stval());
+    backtrace();
     setkilled(p);
   }
 
   if (killed(p))
     kexit(-1);
 
-  // give up the CPU if this is a timer interrupt.
-  if (which_dev == 2)
-    yield();
+  if (which_dev == 2) {
+    // 定时器：先判断闹钟，触发时把返回地址改成用户处理函数。
+    if (p->alarm_ticks > 0 && p->alarm_active == 0) {
+      p->alarm_passed++;
+      if (p->alarm_passed >= p->alarm_ticks) {
+        memmove(p->saved_tf, p->trapframe, sizeof(struct trapframe));
+        p->alarm_active = 1;
+        p->trapframe->epc = p->alarm_handler;
+        prepare_return();
+        return MAKE_SATP(p->pagetable);
+      }
+    }
+    if (mycpu()->resched) {
+      mycpu()->resched = 0;
+      yield();
+    }
+  }
 
   prepare_return();
 
@@ -154,8 +169,10 @@ kerneltrap()
   }
 
   // give up the CPU if this is a timer interrupt.
-  if (which_dev == 2 && myproc() != 0)
+  if (which_dev == 2 && myproc() != 0 && mycpu()->resched) {
+    mycpu()->resched = 0;
     yield();
+  }
 
   // the yield() may have caused some traps to occur,
   // so restore trap registers for use by kernelvec.S's sepc instruction.
@@ -166,11 +183,15 @@ kerneltrap()
 void
 clockintr()
 {
+  sched_tick();
+
   if (cpuid() == 0) {
-    acquire(&tickslock);
+    write_acquire(&tickslock);
     ticks++;
+    if (ticks % BOOST_TICKS == 0)
+      sched_boost_epoch();
     wakeup(&ticks);
-    release(&tickslock);
+    write_release(&tickslock);
   }
 
   // ask for the next timer interrupt. this also clears

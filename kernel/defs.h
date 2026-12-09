@@ -6,6 +6,7 @@ struct inode;
 struct pipe;
 struct proc;
 struct spinlock;
+struct rwspinlock;
 struct sleeplock;
 struct stat;
 struct superblock;
@@ -49,6 +50,7 @@ void            iunlockput(struct inode*);
 void            iupdate(struct inode*);
 int             namecmp(const char*, const char*);
 struct inode*   namei(char*);
+struct inode*   namei_nofollow(char*);
 struct inode*   nameiparent(char*, char*);
 int             readi(struct inode*, int, uint64, uint, uint);
 void            stati(struct inode*, struct stat*);
@@ -60,6 +62,16 @@ void            ireclaim(int);
 void*           kalloc(void);
 void            kfree(void *);
 void            kinit(void);
+void            krefinc(void *);
+void            kcowreserve(void);
+void*           kcowalloc(void);
+void*           superalloc(void);
+void            superfree(void *);
+void            split_superpage(void *);
+uint64          freemem(void);
+uint64          nsuperfree(void);
+int             supercfg(int);
+extern int      superpages_enabled;
 
 // log.c
 void            initlog(int, struct superblock*);
@@ -77,6 +89,7 @@ int             pipewrite(struct pipe*, uint64, int);
 int             printk(char*, ...) __attribute__ ((format (printf, 1, 2)));
 void            panic(char*) __attribute__((noreturn));
 void            printkinit(void);
+void            backtrace(void);
 
 // proc.c
 int             cpuid(void);
@@ -103,6 +116,10 @@ void            yield(void);
 int             either_copyout(int user_dst, uint64 dst, void *src, uint64 len);
 int             either_copyin(void *dst, int user_src, uint64 src, uint64 len);
 void            procdump(void);
+extern int      ncpu_online;
+void            sched_tick(void);
+void            sched_boost_epoch(void);
+int             nproc(void);
 
 // swtch.S
 void            swtch(struct context*, struct context*);
@@ -114,6 +131,20 @@ void            initlock(struct spinlock*, char*);
 void            release(struct spinlock*);
 void            push_off(void);
 void            pop_off(void);
+void            freelock(struct spinlock*);
+void            initrwlock(struct rwspinlock*);
+void            read_acquire(struct rwspinlock*);
+void            read_release(struct rwspinlock*);
+void            write_acquire(struct rwspinlock*);
+void            write_release(struct rwspinlock*);
+
+// sprintf.c
+int             snprintf(char*, unsigned long, const char*, ...);
+
+// stats.c
+void            statsinit(void);
+int             statsread(int, uint64, int);
+int             statswrite(int, uint64, int);
 
 // sleeplock.c
 void            acquiresleep(struct sleeplock*);
@@ -138,11 +169,14 @@ int             fetchstr(uint64, char*, int);
 int             fetchaddr(uint64, uint64*);
 void            syscall();
 
+// sysinfo
+uint64          sysinfo_freemem(void);
+
 // trap.c
 extern uint     ticks;
 void            trapinit(void);
 void            trapinithart(void);
-extern struct spinlock tickslock;
+extern struct rwspinlock tickslock;
 void            prepare_return(void);
 
 // uart.c
@@ -170,6 +204,10 @@ int             copyin(pagetable_t, uint64, char *, uint64, uint64);
 int             copyinstr(pagetable_t, uint64, char *, uint64, uint64);
 int             ismapped(pagetable_t, uint64);
 uint64          vmfault(pagetable_t, uint64, uint64, int);
+void            vmprint(pagetable_t);
+pte_t *         pgpte(pagetable_t, uint64);
+int             superpage_at(pagetable_t, uint64);
+void            kpgtbl_super_stats(uint64*, uint64*);
 
 // plic.c
 void            plicinit(void);

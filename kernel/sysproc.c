@@ -1,11 +1,12 @@
 #include "types.h"
 #include "riscv.h"
-#include "defs.h"
 #include "param.h"
+#include "defs.h"
 #include "memlayout.h"
 #include "spinlock.h"
 #include "proc.h"
 #include "vm.h"
+#include "sysinfo.h"
 
 uint64
 sys_exit(void)
@@ -57,7 +58,7 @@ sys_sbrk(void)
     // memory, vmfault() will allocate it.
     if (addr + n < addr)
       return -1;
-    if (addr + n > TRAPFRAME)
+    if (addr + n > UTOP)
       return -1;
     myproc()->sz += n;
   }
@@ -73,19 +74,19 @@ sys_pause(void)
   argint(0, &n);
   if (n < 0)
     n = 0;
-  acquire(&tickslock);
+  read_acquire(&tickslock);
   ticks0 = ticks;
   while (ticks - ticks0 < n) {
     if (killed(myproc())) {
-      release(&tickslock);
+      read_release(&tickslock);
       return -1;
     }
     sleep_prepare(&ticks);
-    release(&tickslock);
+    read_release(&tickslock);
     sleep();
-    acquire(&tickslock);
+    read_acquire(&tickslock);
   }
-  release(&tickslock);
+  read_release(&tickslock);
   return 0;
 }
 
@@ -105,8 +106,251 @@ sys_uptime(void)
 {
   uint xticks;
 
-  acquire(&tickslock);
+  read_acquire(&tickslock);
   xticks = ticks;
-  release(&tickslock);
+  read_release(&tickslock);
   return xticks;
+}
+
+// 设置系统调用跟踪位图，已被跟踪的调用不会被撤销。
+uint64
+sys_trace(void)
+{
+  int mask;
+  struct proc *p = myproc();
+
+  argint(0, &mask);
+  if (mask < 0)
+    return -1;
+  p->trace_mask |= (uint64)mask;
+  return 0;
+}
+
+// 配置沙箱：mask 中的系统调用被拒绝，path 为唯一放行的路径名。
+// 限制只能收紧，不能通过再次调用解除。
+uint64
+sys_interpose(void)
+{
+  int mask;
+  char path[MAXPATH];
+  struct proc *p = myproc();
+
+  argint(0, &mask);
+  if (mask < 0 || argstr(1, path, MAXPATH) < 0)
+    return -1;
+
+  p->sandbox_mask |= (uint64)mask;
+  if (strncmp(path, "-", MAXPATH) != 0)
+    safestrcpy(p->sandbox_path, path, sizeof(p->sandbox_path));
+
+  return 0;
+}
+
+// 设置定时器：每 ticks 个时钟滴答调用一次 handler。
+uint64
+sys_sigalarm(void)
+{
+  int ticks;
+  uint64 handler;
+  struct proc *p = myproc();
+
+  argint(0, &ticks);
+  argaddr(1, &handler);
+  if (ticks < 0)
+    return -1;
+
+  p->alarm_ticks = ticks;
+  p->alarm_handler = handler;
+  p->alarm_passed = 0;
+  p->alarm_active = 0;
+
+  return 0;
+}
+
+// 从定时器处理函数返回，恢复被打断时的现场。
+uint64
+sys_sigreturn(void)
+{
+  struct proc *p = myproc();
+
+  if (p->alarm_active == 0)
+    return -1;
+
+  memmove(p->trapframe, p->saved_tf, sizeof(struct trapframe));
+  p->alarm_active = 0;
+  p->alarm_passed = 0;
+
+  return p->trapframe->a0;
+}
+
+// 返回 va 处页表项的原始值，供用户态检查属性。
+uint64
+sys_pgpte(void)
+{
+  uint64 va;
+  pte_t *pte = 0;
+
+  argaddr(0, &va);
+  if (va >= MAXVA)
+    return 0;
+  pte = pgpte(myproc()->pagetable, va);
+  return pte ? (uint64)*pte : 0;
+}
+
+// 打印当前进程的页表映射关系图。
+uint64
+sys_vmprint(void)
+{
+  vmprint(myproc()->pagetable);
+  return 0;
+}
+
+// 采集 len 个页面的访问位到用户缓冲区。
+uint64
+sys_pgaccess(void)
+{
+  uint64 start, maskaddr;
+  int n;
+  struct proc *p = myproc();
+  uchar mask[128];
+
+  argaddr(0, &start);
+  argint(1, &n);
+  argaddr(2, &maskaddr);
+
+  if (n <= 0 || n > (int)sizeof(mask) * 8)
+    return -1;
+  start = PGROUNDDOWN(start);
+  if (start >= MAXVA || (uint64)n * PGSIZE > MAXVA - start)
+    return -1;
+
+  memset(mask, 0, sizeof(mask));
+  for (int i = 0; i < n; i++) {
+    uint64 va = start + (uint64)i * PGSIZE;
+    pte_t *pte = walk(p->pagetable, va, 0);
+
+    if (pte == 0 || (*pte & PTE_V) == 0 || (*pte & (PTE_R | PTE_W | PTE_X)) == 0)
+      return -1;
+    if (*pte & PTE_A)
+      mask[i / 8] |= 1 << (i % 8);
+  }
+
+  if (copyout(p->pagetable, p->sz, maskaddr, (char *)mask, (n + 7) / 8) < 0)
+    return -1;
+
+  for (int i = 0; i < n; i++) {
+    uint64 va = start + (uint64)i * PGSIZE;
+    pte_t *pte = walk(p->pagetable, va, 0);
+    if (pte && (*pte & PTE_V)) {
+      *pte &= ~PTE_A;
+      if (superpage_at(p->pagetable, va) == 0)
+        continue;
+    }
+  }
+
+  return 0;
+}
+
+// 统计内核页表里的 2MB 表项和 4KB 表项数量。
+uint64
+sys_ksupernpte(void)
+{
+  uint64 as, an, s = 0, n = 0;
+  struct proc *p = myproc();
+
+  argaddr(0, &as);
+  argaddr(1, &an);
+  kpgtbl_super_stats(&s, &n);
+
+  if (copyout(p->pagetable, p->sz, as, (char *)&s, sizeof(uint64)) < 0)
+    return -1;
+  if (copyout(p->pagetable, p->sz, an, (char *)&n, sizeof(uint64)) < 0)
+    return -1;
+  return 0;
+}
+
+// 查询内核数据结构：空闲内存、进程数、空闲超级页、时钟滴答。
+uint64
+sys_sysinfo(void)
+{
+  uint64 addr;
+  struct sysinfo info;
+
+  argaddr(0, &addr);
+  info.freemem = freemem();
+  info.nproc = nproc();
+  info.nsuperfree = nsuperfree();
+  info.ticks = ticks;
+  info.cpus = ncpu_online;
+
+  if (copyout(myproc()->pagetable, myproc()->sz, addr, (char *)&info,
+              sizeof(info)) < 0)
+    return -1;
+  return 0;
+}
+
+// 打印当前进程在内核里的调用栈。
+uint64
+sys_backtrace(void)
+{
+  backtrace();
+  return 0;
+}
+
+// 开关超级页分配，返回旧值。
+uint64
+sys_supercfg(void)
+{
+  int on;
+
+  argint(0, &on);
+  return supercfg(on);
+}
+
+// 把共享信息页里的数据复制到用户缓冲区一份快照。
+uint64
+sys_kinfo(void)
+{
+  uint64 addr;
+  struct kinfo snap;
+  struct proc *p = myproc();
+
+  argaddr(0, &addr);
+  snap.seq = 0;
+  snap.ticks = ticks;
+  snap.syscalls = p->kinfo->syscalls;
+  snap.freemem = freemem();
+  snap.nproc = nproc();
+  snap.nsuperfree = nsuperfree();
+  snap.cpus = ncpu_online;
+
+  if (copyout(p->pagetable, p->sz, addr, (char *)&snap, sizeof(snap)) < 0)
+    return -1;
+  return 0;
+}
+
+// 设置当前进程的运行队列层，0 为最高优先级。
+uint64
+sys_setpriority(void)
+{
+  int prio;
+  struct proc *p = myproc();
+
+  argint(0, &prio);
+  if (prio < 0 || prio >= NPRIO)
+    return -1;
+
+  acquire(&p->lock);
+  p->prio = prio;
+  p->remaining = 1;
+  p->ticks_used = 0;
+  release(&p->lock);
+
+  return 0;
+}
+
+uint64
+sys_getpriority(void)
+{
+  return myproc()->prio;
 }

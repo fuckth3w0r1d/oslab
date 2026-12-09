@@ -23,19 +23,21 @@ struct superblock {
 
 #define FSMAGIC 0x10203040
 
-#define NDIRECT   12
+#define NDIRECT   11
 #define NINDIRECT (BSIZE / sizeof(uint))
-#define MAXFILE   (NDIRECT + NINDIRECT)
+#define NDINDIRECT (NINDIRECT * NINDIRECT) // 二级间接块可覆盖的块数
+#define MAXFILE   (NDIRECT + NINDIRECT + NDINDIRECT)
+#define MAXSYMLINK 10   // 一次路径解析中最多跟随的符号链接数
 #define NLINK_MAX 32767 // nlink is a short; refuse links past its maximum
 
 // On-disk inode structure
 struct dinode {
-  short type;              // File type
-  short major;             // Major device number (T_DEVICE only)
-  short minor;             // Minor device number (T_DEVICE only)
-  short nlink;             // Number of links to inode in file system
-  uint size;               // Size of file (bytes)
-  uint addrs[NDIRECT + 1]; // Data block addresses
+  short type;                // File type
+  short major;               // Major device number (T_DEVICE only)
+  short minor;               // Minor device number (T_DEVICE only)
+  short nlink;               // Number of links to inode in file system
+  uint size;                 // Size of file (bytes)
+  uint addrs[NDIRECT + 2];   // 直接块、一级间接块、二级间接块的地址
 };
 
 // Inodes per block.

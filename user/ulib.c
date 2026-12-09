@@ -3,6 +3,8 @@
 #include "kernel/fcntl.h"
 #include "kernel/riscv.h"
 #include "kernel/vm.h"
+#include "kernel/memlayout.h"
+#include "kernel/param.h"
 #include "user/user.h"
 
 //
@@ -159,4 +161,30 @@ char *
 sbrklazy(int n)
 {
   return sys_sbrk(n, SBRK_LAZY);
+}
+
+// 共享页 USYSCALL 里保存着本进程的 pid，读一次即可，不必进入内核。
+int
+ugetpid(void)
+{
+  struct usyscall *u = (struct usyscall *)USYSCALL;
+  return u->pid;
+}
+
+// 在 haystack 中查找 needle，找不到返回 0。
+char *
+strstr(const char *haystack, const char *needle)
+{
+  if (*needle == 0)
+    return (char *)haystack;
+  for (; *haystack; haystack++) {
+    const char *h = haystack, *n = needle;
+    while (*h && *n && *h == *n) {
+      h++;
+      n++;
+    }
+    if (*n == 0)
+      return (char *)haystack;
+  }
+  return 0;
 }

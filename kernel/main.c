@@ -12,6 +12,7 @@ main()
 {
   if (cpuid() == 0) {
     consoleinit();
+    statsinit();
     printkinit();
     printk("\n");
     printk("xv6 kernel is booting\n");
@@ -28,6 +29,7 @@ main()
     iinit();            // inode table
     fileinit();         // file table
     virtio_disk_init(); // emulated hard disk
+    kcowreserve();      // 为写时复制留出专用页
     userinit();         // first user process
 
     __atomic_store_n(&started, 1, __ATOMIC_RELEASE);
@@ -39,6 +41,7 @@ main()
     kvminithart();  // turn on paging
     trapinithart(); // install kernel trap vector
     plicinithart(); // ask PLIC for device interrupts
+    __atomic_add_fetch(&ncpu_online, 1, __ATOMIC_RELEASE);
   }
 
   scheduler();

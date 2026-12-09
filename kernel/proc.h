@@ -1,3 +1,6 @@
+struct usyscall;
+struct kinfo;
+
 // Saved registers for kernel context switches.
 struct context {
   uint64 ra;
@@ -18,12 +21,25 @@ struct context {
   uint64 s11;
 };
 
+#define NPRIO       4   // 多级反馈队列层数，0 为最高优先级
+#define BOOST_TICKS 50  // 每隔多少个时钟滴答做一次老化提升
+
+// 每个 CPU 一个运行队列，每层一个链表。
+struct runq {
+  struct spinlock lock;
+  struct proc *head[NPRIO];
+  struct proc *tail[NPRIO];
+};
+
 // Per-CPU state.
 struct cpu {
   struct proc *proc;      // The process running on this cpu, or null.
   struct context context; // swtch() here to enter scheduler().
+  struct runq rq;         // 等待在本 CPU 上的进程
   int noff;               // Depth of push_off() nesting.
   int intena;             // Were interrupts enabled before push_off()?
+  int resched;            // 需要立刻重新调度
+  uint boost_seen;        // 已经应用到的老化轮次
 };
 
 extern struct cpu cpus[NCPU];
@@ -97,8 +113,29 @@ struct proc {
   uint64 sz;                   // Size of process memory (bytes)
   pagetable_t pagetable;       // User page table
   struct trapframe *trapframe; // data page for trampoline.S
+  struct trapframe *saved_tf;  // sigalarm 触发前的现场
   struct context context;      // swtch() here to run process
   struct file *ofile[NOFILE];  // Open files
   struct inode *cwd;           // Current directory
   char name[16];               // Process name (debugging)
+
+  struct usyscall *usyscall; // 与用户共享的 pid 页
+  struct kinfo *kinfo;       // 与用户共享的内核信息页
+
+  uint64 trace_mask;    // 需要跟踪的系统调用位图
+  uint64 sandbox_mask;  // 需要拒绝的系统调用位图
+  char sandbox_path[MAXPATH]; // 被允许的路径，空串表示不开放
+
+  int alarm_ticks;      // 闹钟间隔，0 表示关闭
+  uint64 alarm_handler; // 闹钟处理函数
+  int alarm_passed;     // 已经过的滴答数
+  int alarm_active;     // 是否正在执行处理函数
+
+  // 运行队列相关：进程在运行队列上时由队列锁保护，运行时由 p->lock 保护。
+  int prio;           // 当前队列层
+  int remaining;      // 本时间片剩余滴答
+  int ticks_used;     // 上次换层以来使用的滴答
+  int cpu;            // 上次运行的 CPU，-1 表示从未运行
+  struct proc *qnext; // 同一层的下一个进程
+  int onq;            // 是否已在某个 CPU 的运行队列里
 };

@@ -1,6 +1,8 @@
 #define SBRK_ERROR ((char *)-1)
 
 struct stat;
+struct sysinfo;
+struct kinfo;
 
 // system calls
 int fork(void);
@@ -25,6 +27,22 @@ char *sys_sbrk(int, int);
 int pause(int);
 int uptime(void);
 int sync(void);
+int trace(int);
+int interpose(int, char *);
+int sigalarm(int, void (*)());
+int sigreturn(void);
+int symlink(const char *, const char *);
+uint64 pgpte(void *);
+void vmprint(void);
+int rwlktest(int);
+int pgaccess(void *, int, void *);
+int ksupernpte(uint64 *, uint64 *);
+int sysinfo(struct sysinfo *);
+int backtrace(void);
+int supercfg(int);
+int kinfo(struct kinfo *);
+int setpriority(int);
+int getpriority(void);
 
 // ulib.c
 int stat(const char *, struct stat *);
@@ -48,3 +66,12 @@ void printf(const char *, ...) __attribute__((format(printf, 1, 2)));
 // umalloc.c
 void *malloc(uint);
 void free(void *);
+
+// ugetpid.c
+int ugetpid(void);
+
+// statistics.c
+int statistics(void *, int);
+
+// string helper
+char *strstr(const char *, const char *);
