@@ -256,7 +256,7 @@ bad:
 }
 
 static struct inode *
-create(char *path, short type, short major, short minor)
+create_impl(char *path, short type, short major, short minor, const char *target)
 {
   struct inode *ip, *dp;
   char name[DIRSIZ];
@@ -303,6 +303,14 @@ create(char *path, short type, short major, short minor)
       goto fail;
   }
 
+  if (type == T_SYMLINK) {
+    if (target == 0 || target[0] == 0)
+      goto fail;
+    int n = strlen(target);
+    if (writei(ip, 0, (uint64)target, 0, n) != n)
+      goto fail;
+  }
+
   if (dirlink(dp, name, ip->inum) < 0)
     goto fail;
 
@@ -323,6 +331,12 @@ fail:
   iunlockput(ip);
   iunlockput(dp);
   return 0;
+}
+
+static struct inode *
+create(char *path, short type, short major, short minor)
+{
+  return create_impl(path, type, major, minor, 0);
 }
 
 uint64
@@ -352,7 +366,12 @@ sys_open(void)
       return -1;
     }
     ilock(ip);
-    if (ip->type == T_DIR && omode != O_RDONLY) {
+    if (ip->type == T_DIR && (omode & ~O_NOFOLLOW) != O_RDONLY) {
+      iunlockput(ip);
+      end_op();
+      return -1;
+    }
+    if (ip->type == T_SYMLINK && (omode & (O_WRONLY | O_RDWR | O_TRUNC))) {
       iunlockput(ip);
       end_op();
       return -1;
@@ -400,19 +419,14 @@ sys_symlink(void)
 {
   char target[MAXPATH], path[MAXPATH];
   struct inode *ip;
-  int n;
 
   if (argstr(0, target, MAXPATH) < 0 || argstr(1, path, MAXPATH) < 0)
     return -1;
+  if (target[0] == 0)
+    return -1;
 
   begin_op();
-  if ((ip = create(path, T_SYMLINK, 0, 0)) == 0) {
-    end_op();
-    return -1;
-  }
-  n = strlen(target);
-  if (writei(ip, 0, (uint64)target, 0, n) != n) {
-    iunlockput(ip);
+  if ((ip = create_impl(path, T_SYMLINK, 0, 0, target)) == 0) {
     end_op();
     return -1;
   }

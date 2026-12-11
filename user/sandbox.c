@@ -11,6 +11,25 @@ usage(char *s)
   exit(1);
 }
 
+static int
+parse_u64(const char *s, uint64 *out)
+{
+  uint64 v = 0;
+
+  if (s == 0 || *s == 0)
+    return -1;
+  for (; *s; s++) {
+    if (*s < '0' || *s > '9')
+      return -1;
+    uint64 d = (uint64)(*s - '0');
+    if (v > ((~(uint64)0) - d) / 10)
+      return -1;
+    v = v * 10 + d;
+  }
+  *out = v;
+  return 0;
+}
+
 // Sandbox a command by disallowing system calls in mask and
 // system calls that are using path
 int
@@ -19,13 +38,14 @@ main(int argc, char *argv[])
   int i;
   int n = 2;
   int mask = 1;
+  uint64 smask;
   char *nargv[MAXARG];
 
   if (argc < 4) {
     usage(argv[0]);
   }
 
-  if (argv[mask][0] < '0' || argv[mask][0] > '9') {
+  if (parse_u64(argv[mask], &smask) < 0) {
     usage(argv[0]);
   }
 
@@ -43,7 +63,7 @@ main(int argc, char *argv[])
     exit(1);
   }
   if (pid == 0) {
-    if (interpose(atoi(argv[mask]), argv[mask + 1]) < 0) {
+    if (interpose(smask, argv[mask + 1]) < 0) {
       printf("%s: interpose failed", argv[0]);
       exit(1);
     }

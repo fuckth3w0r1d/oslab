@@ -63,6 +63,7 @@ void*           kalloc(void);
 void            kfree(void *);
 void            kinit(void);
 void            krefinc(void *);
+int             krefcount(void *);
 void            kcowreserve(void);
 void*           kcowalloc(void);
 void*           superalloc(void);
@@ -120,6 +121,7 @@ extern int      ncpu_online;
 void            sched_tick(void);
 void            sched_boost_epoch(void);
 int             nproc(void);
+int             ksetpriority(int);
 
 // swtch.S
 void            swtch(struct context*, struct context*);
@@ -168,9 +170,6 @@ void            argaddr(int, uint64 *);
 int             fetchstr(uint64, char*, int);
 int             fetchaddr(uint64, uint64*);
 void            syscall();
-
-// sysinfo
-uint64          sysinfo_freemem(void);
 
 // trap.c
 extern uint     ticks;

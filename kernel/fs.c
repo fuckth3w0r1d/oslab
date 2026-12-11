@@ -747,61 +747,81 @@ static struct inode *
 namex(char *path, int nameiparent, int follow, char *name)
 {
   struct inode *ip, *next;
-  char target[MAXPATH];
-  int hops, last, n;
+  char cur[MAXPATH], target[MAXPATH];
+  int hops = 0, last, n, rest;
 
-  hops = 0;
-  for (;;) {
-    if (*path == '/')
-      ip = iget(ROOTDEV, ROOTINO);
-    else
-      ip = idup(myproc()->cwd);
+  if (*path == '/')
+    ip = iget(ROOTDEV, ROOTINO);
+  else
+    ip = idup(myproc()->cwd);
 
-    for (;;) {
-      if ((path = skipelem(path, name)) == 0) {
-        if (nameiparent) {
+  while ((path = skipelem(path, name)) != 0) {
+    last = (*path == '\0');
+    ilock(ip);
+    if (ip->type != T_DIR || ip->nlink == 0) {
+      iunlockput(ip);
+      return 0;
+    }
+    if (nameiparent && last) {
+      // Stop one level early.
+      iunlock(ip);
+      return ip;
+    }
+    if ((next = dirlookup(ip, name, 0)) == 0) {
+      iunlockput(ip);
+      return 0;
+    }
+    iunlock(ip);
+
+    ilock(next);
+    if (next->type == T_SYMLINK && (!last || follow)) {
+      uint sz = next->size;
+      if (++hops > MAXSYMLINK || sz == 0 || sz >= MAXPATH) {
+        iunlockput(next);
+        iput(ip);
+        return 0;
+      }
+      n = readi(next, 0, (uint64)target, 0, sz);
+      iunlockput(next);
+      if (n != (int)sz) {
+        iput(ip);
+        return 0;
+      }
+      target[n] = '\0';
+      n = strlen(target);
+      if (n == 0) {
+        iput(ip);
+        return 0;
+      }
+      rest = strlen(path);
+      if (rest > 0) {
+        if (n + 1 + rest >= MAXPATH) {
           iput(ip);
           return 0;
         }
-        return ip;
+        memmove(cur + n + 1, path, rest + 1);
+        memmove(cur, target, n);
+        cur[n] = '/';
+      } else {
+        memmove(cur, target, n + 1);
       }
-      last = *path == '\0';
-      ilock(ip);
-      if (ip->type != T_DIR || ip->nlink == 0) {
-        iunlockput(ip);
-        return 0;
+      path = cur;
+      if (*path == '/') {
+        iput(ip);
+        ip = iget(ROOTDEV, ROOTINO);
       }
-      if (nameiparent && last) {
-        // Stop one level early.
-        iunlock(ip);
-        return ip;
-      }
-      if ((next = dirlookup(ip, name, 0)) == 0) {
-        iunlockput(ip);
-        return 0;
-      }
-      iunlockput(ip);
-      ip = next;
-
-      ilock(ip);
-      if (ip->type != T_SYMLINK || (last && !follow)) {
-        iunlock(ip);
-        continue;
-      }
-      if (++hops > MAXSYMLINK || nameiparent) {
-        iunlockput(ip);
-        return 0;
-      }
-      memset(target, 0, sizeof(target));
-      n = readi(ip, 0, (uint64)target, 0, MAXPATH - 1);
-      iunlockput(ip);
-      if (n <= 0)
-        return 0;
-      path = target;
-      break;
+      continue;
     }
+    iunlock(next);
+    iput(ip);
+    ip = next;
   }
-  return 0;
+
+  if (nameiparent) {
+    iput(ip);
+    return 0;
+  }
+  return ip;
 }
 
 struct inode *
@@ -811,7 +831,7 @@ namei(char *path)
   return namex(path, 0, 1, name);
 }
 
-// 不跟随最后一个符号链接，供 O_NOFOLLOW 与 unlink 使用。
+// 不跟随最后一个符号链接，供 O_NOFOLLOW 使用。
 struct inode *
 namei_nofollow(char *path)
 {

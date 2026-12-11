@@ -7,6 +7,8 @@
 K=kernel
 U=user
 
+all: $K/kernel fs.img
+
 OBJS = \
   $K/entry.o \
   $K/kalloc.o \
@@ -31,19 +33,12 @@ OBJS = \
   $K/plic.o \
   $K/virtio_disk.o \
   $K/stats.o \
-  $K/sprintf.o
-
-OBJS_KCSAN = \
+  $K/sprintf.o \
   $K/start.o \
   $K/console.o \
   $K/printk.o \
   $K/uart.o \
   $K/spinlock.o
-
-ifdef KCSAN
-OBJS_KCSAN += \
-  $K/kcsan.o
-endif
 
 ifndef TOOLPREFIX
 TOOLPREFIX := $(shell if riscv64-unknown-elf-objdump -i 2>&1 | grep 'elf64-big' >/dev/null 2>&1; \
@@ -90,11 +85,6 @@ CFLAGS += -fno-builtin-printf -fno-builtin-fprintf -fno-builtin-vprintf
 CFLAGS += -I.
 CFLAGS += $(shell $(CC) -fno-stack-protector -E -x c /dev/null >/dev/null 2>&1 && echo -fno-stack-protector)
 
-ifdef KCSAN
-CFLAGS += -DKCSAN
-KCSANFLAG = -fsanitize=thread -fno-inline
-endif
-
 # Disable PIE when possible (for Ubuntu 16.10 toolchain)
 ifneq ($(shell $(CC) -dumpspecs 2>/dev/null | grep -e '[^f]no-pie'),)
 CFLAGS += -fno-pie -no-pie
@@ -105,14 +95,13 @@ endif
 
 LDFLAGS = -z max-page-size=4096
 
-$K/kernel: $(OBJS) $(OBJS_KCSAN) $K/kernel.ld
-	$(LD) $(LDFLAGS) -T $K/kernel.ld -o $K/kernel $(OBJS) $(OBJS_KCSAN)
+$K/kernel: $(OBJS) $K/kernel.ld
+	$(LD) $(LDFLAGS) -T $K/kernel.ld -o $K/kernel $(OBJS)
 	$(OBJDUMP) -S $K/kernel > $K/kernel.asm
 	$(OBJDUMP) -t $K/kernel | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $K/kernel.sym
-$(OBJS): EXTRAFLAG := $(KCSANFLAG)
 
 $K/%.o: $K/%.c
-	$(CC) $(CFLAGS) $(EXTRAFLAG) -c -o $@ $<
+	$(CC) $(CFLAGS) -c -o $@ $<
 
 $K/%.o: $K/%.S
 	$(CC) -march=rv64gc -g $(DETFLAGS) -c -o $@ $<
@@ -188,7 +177,7 @@ UPROGS=\
 	$U/_symlinktest\
 	$U/_ostest\
 
-UEXTRA = user/findtest.sh
+UEXTRA = user/findtest.sh user/exec.sh
 
 fs.img: mkfs/mkfs README $(UEXTRA) $(UPROGS)
 	mkfs/mkfs fs.img README $(UEXTRA) $(UPROGS)
@@ -201,9 +190,9 @@ newfs.img:
 clean:
 	rm -rf *.tex *.dvi *.idx *.aux *.log *.ind *.ilg *.dSYM *.zip *.pcap \
 	*/*.o */*.d */*.asm */*.sym \
-	$K/kernel fs.img \
+	$K/kernel fs.img fs.img.bk TAGS \
 	mkfs/mkfs .gdbinit \
-	$U/usys.S \
+	$U/usys.S $U/_* \
 	$(UPROGS)
 
 # try to generate a unique GDB port
@@ -239,7 +228,7 @@ print-gdbport:
 test: $K/kernel fs.img
 	python3 tests/run.py
 
-.PHONY: clean test check-qemu-version
+.PHONY: all clean test check-qemu-version qemu qemu-fs qemu-gdb newfs.img print-gdbport
 
 QEMU_VERSION := $(shell $(QEMU) --version | head -n 1 | sed -E 's/^QEMU emulator version ([0-9]+\.[0-9]+)\..*/\1/')
 check-qemu-version:

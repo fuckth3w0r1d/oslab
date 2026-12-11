@@ -241,16 +241,20 @@ void
 balloc(int used)
 {
   uchar buf[BSIZE];
-  int i;
+  int b, i;
+  uint bmapstart = xint(sb.bmapstart);
 
   printf("balloc: first %d blocks have been allocated\n", used);
-  assert(used < BPB);
-  bzero(buf, BSIZE);
-  for (i = 0; i < used; i++) {
-    buf[i / 8] = buf[i / 8] | (0x1 << (i % 8));
+  assert(used <= FSSIZE);
+  for (b = 0; b < used; b += BPB) {
+    int n = used - b < BPB ? used - b : BPB;
+    bzero(buf, BSIZE);
+    for (i = 0; i < n; i++) {
+      buf[i / 8] = buf[i / 8] | (0x1 << (i % 8));
+    }
+    printf("balloc: write bitmap block at sector %u\n", bmapstart + b / BPB);
+    wsect(bmapstart + b / BPB, buf);
   }
-  printf("balloc: write bitmap block at sector %d\n", sb.bmapstart);
-  wsect(sb.bmapstart, buf);
 }
 
 #define min(a, b) ((a) < (b) ? (a) : (b))

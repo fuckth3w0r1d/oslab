@@ -76,7 +76,7 @@ kinit()
       pagemode[i] = PG_SUPER;
     } else {
       pagemode[i] = PG_NORMAL;
-      refcnt[i] = 1;
+      refcnt[i] = 0;
     }
   }
 
@@ -180,7 +180,17 @@ krefinc(void *pa)
 {
   if (((uint64)pa % PGSIZE) != 0 || (char *)pa < end || (uint64)pa >= PHYSTOP)
     panic("krefinc");
-  __atomic_add_fetch(&refcnt[(uint64)pa / PGSIZE], 1, __ATOMIC_ACQ_REL);
+  uint64 i = (uint64)pa / PGSIZE;
+  if (__atomic_fetch_add(&refcnt[i], 1, __ATOMIC_ACQ_REL) == 0)
+    panic("krefinc");
+}
+
+int
+krefcount(void *pa)
+{
+  if (((uint64)pa % PGSIZE) != 0 || (char *)pa < end || (uint64)pa >= PHYSTOP)
+    return 0;
+  return __atomic_load_n(&refcnt[(uint64)pa / PGSIZE], __ATOMIC_ACQUIRE);
 }
 
 void *
@@ -233,7 +243,9 @@ kcowreserve(void)
     if (pa == 0)
       return;
     struct run *r = (struct run *)pa;
-    pagemode[(uint64)pa / PGSIZE] = PG_COW;
+    uint64 idx = (uint64)pa / PGSIZE;
+    pagemode[idx] = PG_COW;
+    __atomic_store_n(&refcnt[idx], 0, __ATOMIC_RELEASE);
     acquire(&cowmem.lock);
     r->next = cowmem.freelist;
     cowmem.freelist = r;
@@ -351,7 +363,5 @@ nsuperfree(void)
 int
 supercfg(int on)
 {
-  int old = superpages_enabled;
-  superpages_enabled = on ? 1 : 0;
-  return old;
+  return __atomic_exchange_n(&superpages_enabled, on ? 1 : 0, __ATOMIC_ACQ_REL);
 }

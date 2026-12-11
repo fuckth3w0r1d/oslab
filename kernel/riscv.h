@@ -416,7 +416,7 @@ typedef uint64 *pagetable_t; // 512 PTEs
 
 #define SUPERPGSIZE          (2 * (1 << 20)) // 2MB 超级页
 #define SUPERPGROUNDUP(sz)   (((sz) + SUPERPGSIZE - 1) & ~(SUPERPGSIZE - 1))
-#define SUPERPGROUNDDOWN(sz) (((sz)) & -(SUPERPGSIZE - 1))
+#define SUPERPGROUNDDOWN(sz) (((sz)) & ~((uint64)SUPERPGSIZE - 1))
 
 #define PGROUNDUP(sz)  (((sz) + PGSIZE - 1) & ~(PGSIZE - 1))
 #define PGROUNDDOWN(a) (((a)) & ~(PGSIZE - 1))

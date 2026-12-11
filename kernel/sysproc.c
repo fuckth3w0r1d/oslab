@@ -112,17 +112,15 @@ sys_uptime(void)
   return xticks;
 }
 
-// 设置系统调用跟踪位图，已被跟踪的调用不会被撤销。
+// 设置系统调用跟踪位图。
 uint64
 sys_trace(void)
 {
-  int mask;
+  uint64 mask;
   struct proc *p = myproc();
 
-  argint(0, &mask);
-  if (mask < 0)
-    return -1;
-  p->trace_mask |= (uint64)mask;
+  argaddr(0, &mask);
+  p->trace_mask = mask;
   return 0;
 }
 
@@ -131,17 +129,30 @@ sys_trace(void)
 uint64
 sys_interpose(void)
 {
-  int mask;
+  uint64 mask;
   char path[MAXPATH];
   struct proc *p = myproc();
+  int active = (p->sandbox_mask != 0);
 
-  argint(0, &mask);
-  if (mask < 0 || argstr(1, path, MAXPATH) < 0)
+  argaddr(0, &mask);
+  if (argstr(1, path, MAXPATH) < 0)
     return -1;
 
-  p->sandbox_mask |= (uint64)mask;
-  if (strncmp(path, "-", MAXPATH) != 0)
-    safestrcpy(p->sandbox_path, path, sizeof(p->sandbox_path));
+  if (!active) {
+    p->sandbox_mask = mask;
+    if (strncmp(path, "-", MAXPATH) == 0)
+      p->sandbox_path[0] = 0;
+    else
+      safestrcpy(p->sandbox_path, path, sizeof(p->sandbox_path));
+  } else {
+    if (strncmp(path, "-", MAXPATH) == 0) {
+      p->sandbox_path[0] = 0;
+    } else if (p->sandbox_path[0] == 0 ||
+               strncmp(path, p->sandbox_path, MAXPATH) != 0) {
+      return -1;
+    }
+    p->sandbox_mask |= mask;
+  }
 
   return 0;
 }
@@ -156,13 +167,12 @@ sys_sigalarm(void)
 
   argint(0, &ticks);
   argaddr(1, &handler);
-  if (ticks < 0)
+  if (ticks < 0 || (ticks > 0 && handler >= UTOP))
     return -1;
 
   p->alarm_ticks = ticks;
   p->alarm_handler = handler;
   p->alarm_passed = 0;
-  p->alarm_active = 0;
 
   return 0;
 }
@@ -229,7 +239,8 @@ sys_pgaccess(void)
     uint64 va = start + (uint64)i * PGSIZE;
     pte_t *pte = walk(p->pagetable, va, 0);
 
-    if (pte == 0 || (*pte & PTE_V) == 0 || (*pte & (PTE_R | PTE_W | PTE_X)) == 0)
+    if (pte == 0 || (*pte & PTE_V) == 0 || (*pte & PTE_U) == 0 ||
+        (*pte & (PTE_R | PTE_W | PTE_X)) == 0)
       return -1;
     if (*pte & PTE_A)
       mask[i / 8] |= 1 << (i % 8);
@@ -241,12 +252,10 @@ sys_pgaccess(void)
   for (int i = 0; i < n; i++) {
     uint64 va = start + (uint64)i * PGSIZE;
     pte_t *pte = walk(p->pagetable, va, 0);
-    if (pte && (*pte & PTE_V)) {
+    if (pte && (*pte & PTE_V))
       *pte &= ~PTE_A;
-      if (superpage_at(p->pagetable, va) == 0)
-        continue;
-    }
   }
+  sfence_vma();
 
   return 0;
 }
@@ -280,7 +289,9 @@ sys_sysinfo(void)
   info.freemem = freemem();
   info.nproc = nproc();
   info.nsuperfree = nsuperfree();
+  read_acquire(&tickslock);
   info.ticks = ticks;
+  read_release(&tickslock);
   info.cpus = ncpu_online;
 
   if (copyout(myproc()->pagetable, myproc()->sz, addr, (char *)&info,
@@ -316,8 +327,10 @@ sys_kinfo(void)
   struct proc *p = myproc();
 
   argaddr(0, &addr);
-  snap.seq = 0;
+  memset(&snap, 0, sizeof(snap));
+  read_acquire(&tickslock);
   snap.ticks = ticks;
+  read_release(&tickslock);
   snap.syscalls = p->kinfo->syscalls;
   snap.freemem = freemem();
   snap.nproc = nproc();
@@ -334,19 +347,9 @@ uint64
 sys_setpriority(void)
 {
   int prio;
-  struct proc *p = myproc();
 
   argint(0, &prio);
-  if (prio < 0 || prio >= NPRIO)
-    return -1;
-
-  acquire(&p->lock);
-  p->prio = prio;
-  p->remaining = 1;
-  p->ticks_used = 0;
-  release(&p->lock);
-
-  return 0;
+  return ksetpriority(prio);
 }
 
 uint64

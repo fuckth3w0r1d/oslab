@@ -203,6 +203,7 @@ found:
   p->ticks_used = 0;
   p->cpu = -1;
   p->qnext = 0;
+  p->onq = 0;
 
   return p;
 }
@@ -234,6 +235,14 @@ freeproc(struct proc *p)
   p->chan = 0;
   p->killed = 0;
   p->xstate = 0;
+  p->onq = 0;
+  p->trace_mask = 0;
+  p->sandbox_mask = 0;
+  p->sandbox_path[0] = 0;
+  p->alarm_ticks = 0;
+  p->alarm_handler = 0;
+  p->alarm_passed = 0;
+  p->alarm_active = 0;
   p->state = UNUSED;
 }
 
@@ -312,10 +321,8 @@ userinit(void)
   p->cwd = namei("/");
 
   p->state = RUNNABLE;
-  int c = sched_cpu(p);
+  runq_add(p, sched_cpu(p));
   release(&p->lock);
-
-  runq_add(p, c);
 }
 
 // Grow or shrink user memory by n bytes.
@@ -392,10 +399,8 @@ kfork(void)
 
   acquire(&np->lock);
   np->state = RUNNABLE;
-  int c = sched_cpu(np);
+  runq_add(np, sched_cpu(np));
   release(&np->lock);
-
-  runq_add(np, c);
 
   return pid;
 }
@@ -557,12 +562,10 @@ scheduler(void)
     // Process is done running for now. It is the process's job to
     // change p->state before coming back; if it only gave up the cpu,
     // put it back on the queue of the cpu it ran on.
-    int again = (p->state == RUNNABLE);
     c->proc = 0;
-    release(&p->lock);
-
-    if (again)
+    if (p->state == RUNNABLE)
       runq_add(p, cpuid());
+    release(&p->lock);
   }
 }
 
@@ -594,8 +597,6 @@ sched(void)
 }
 
 // Give up the CPU for one scheduling round.
-// The process is put back on the run queue by scheduler() once it
-// switches back, so that no cpu holds two locks at the same time.
 void
 yield(void)
 {
@@ -717,8 +718,9 @@ runq_add(struct proc *p, int cpu)
   release(&q->lock);
 
   // Preempt the process running on that cpu if it has a lower priority.
-  if (cpus[cpu].proc && cpus[cpu].proc->prio > i)
-    cpus[cpu].resched = 1;
+  struct proc *rp = __atomic_load_n(&cpus[cpu].proc, __ATOMIC_ACQUIRE);
+  if (rp && __atomic_load_n(&rp->prio, __ATOMIC_RELAXED) > i)
+    __atomic_store_n(&cpus[cpu].resched, 1, __ATOMIC_RELEASE);
 }
 
 // Lift every process waiting on this cpu to level 0, at most once per
@@ -737,12 +739,14 @@ sched_boost(struct cpu *c)
     for (struct proc *p = q->head[i]; p; p = p->qnext) {
       p->prio = 0;
       p->remaining = quantum[0];
+      p->ticks_used = 0;
     }
     if (q->head[i]) {
-      q->tail[i]->qnext = q->head[0];
-      if (q->tail[0] == 0)
-        q->tail[0] = q->tail[i];
-      q->head[0] = q->head[i];
+      if (q->tail[0])
+        q->tail[0]->qnext = q->head[i];
+      else
+        q->head[0] = q->head[i];
+      q->tail[0] = q->tail[i];
       q->head[i] = 0;
       q->tail[i] = 0;
     }
@@ -811,40 +815,53 @@ runq_pick(int cpu)
   return 0;
 }
 
-// 每个时钟滴答调用：扣减当前进程的时间片，用尽时降级并要求重新调度。
 void
 sched_tick(void)
 {
   struct proc *p = myproc();
+  struct cpu *c = mycpu();
 
   if (p == 0)
     return;
 
-  // 时钟中断里不能用 p->lock：进程可能正持有它（例如在 kwait 里扫描），
-  // 同 CPU 重入会死锁。这里只用原子操作更新计时字段，调度决策在
-  // 返回用户态或内核陷阱返回时统一处理。
-  __atomic_fetch_add(&p->ticks_used, 1, __ATOMIC_RELAXED);
-  int rem = __atomic_sub_fetch(&p->remaining, 1, __ATOMIC_RELAXED);
-
-  if (rem > 0)
-    return;
-
-  // 时间片用尽：说明进程一直占用 CPU 而没有阻塞，降一级。
-  int prio = __atomic_load_n(&p->prio, __ATOMIC_RELAXED);
-  int next = prio;
-  if (p != initproc && next < NPRIO - 1)
-    next++;
-  __atomic_store_n(&p->prio, next, __ATOMIC_RELAXED);
-  __atomic_store_n(&p->remaining, quantum[next], __ATOMIC_RELAXED);
-  __atomic_store_n(&p->ticks_used, 0, __ATOMIC_RELAXED);
-  mycpu()->resched = 1;
+  acquire(&p->lock);
+  p->ticks_used++;
+  if (--p->remaining <= 0) {
+    if (p != initproc && p->prio < NPRIO - 1)
+      p->prio++;
+    p->remaining = quantum[p->prio];
+    p->ticks_used = 0;
+    c->resched = 1;
+  }
+  release(&p->lock);
 }
 
-// 推进一步老化轮次，各 CPU 在下一次调度时应用。
 void
 sched_boost_epoch(void)
 {
   __atomic_fetch_add(&boost_epoch, 1, __ATOMIC_RELEASE);
+}
+
+int
+ksetpriority(int prio)
+{
+  struct proc *p = myproc();
+  int old;
+
+  if (prio < 0 || prio >= NPRIO)
+    return -1;
+
+  acquire(&p->lock);
+  old = p->prio;
+  p->prio = prio;
+  p->remaining = quantum[prio];
+  p->ticks_used = 0;
+  release(&p->lock);
+
+  if (prio > old)
+    yield();
+
+  return 0;
 }
 
 // 返回已分配的进程数（含非 UNUSED 的槽位），供 kinfo 使用。
@@ -870,8 +887,6 @@ wakeup(void *chan)
   struct proc *p;
 
   for (p = proc; p < &proc[NPROC]; p++) {
-    int woken = 0;
-
     acquire(&p->lock);
     if (p->chan == chan) {
       // If the process is waiting for wakeups on this channel,
@@ -882,13 +897,10 @@ wakeup(void *chan)
       // go to sleep, also set it back to RUNNING.
       if (p->state == SLEEPING) {
         p->state = RUNNABLE;
-        woken = 1;
+        runq_add(p, sched_cpu(p));
       }
     }
     release(&p->lock);
-
-    if (woken)
-      runq_add(p, sched_cpu(p));
   }
 }
 
@@ -901,19 +913,15 @@ kkill(int pid)
   struct proc *p;
 
   for (p = proc; p < &proc[NPROC]; p++) {
-    int woken = 0;
-
     acquire(&p->lock);
     if (p->pid == pid) {
       p->killed = 1;
       if (p->state == SLEEPING) {
         // Wake process from sleep().
         p->state = RUNNABLE;
-        woken = 1;
+        runq_add(p, sched_cpu(p));
       }
       release(&p->lock);
-      if (woken)
-        runq_add(p, sched_cpu(p));
       return 0;
     }
     release(&p->lock);

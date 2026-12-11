@@ -46,6 +46,13 @@ CASES = [
     ("usertests", "usertests -q", ["ALL TESTS PASSED"], 1500),
     ("trace", "trace 65536 echo hi", ["syscall write"], 60),
     ("sandbox", "sandbox 32768 - cat README", ["cat: cannot open README"], 60),
+    ("sbtest-escape", "sandbox 32768 - sbtest escape", ["sbtest: escape confined"], 60),
+    ("sbtest-forkpath", "sandbox 32768 README sbtest forkpath", [
+        "sbtest: forkpath child README ok",
+        "sbtest: forkpath child exec.sh denied",
+    ], 60),
+    ("primes", "primes", ["prime 37"], 60),
+    ("pipe-stats", "echo hi | cat; stats", ["tot="], 60),
 ]
 
 
@@ -122,7 +129,16 @@ def main():
     cpus = int(os.environ.get("CPUS", "4"))
     budget = int(os.environ.get("QEMU_TIMEOUT", "0"))
     wanted = sys.argv[1:]
+    if wanted:
+        known = {c[0] for c in CASES}
+        unknown = [w for w in wanted if w not in known]
+        if unknown:
+            print(f"error: unknown test case(s): {', '.join(unknown)}", file=sys.stderr)
+            return 1
     cases = [c for c in CASES if not wanted or c[0] in wanted]
+    if not cases:
+        print("error: no test cases selected", file=sys.stderr)
+        return 1
 
     failures = []
     for name, cmd, expect, timeout in cases:

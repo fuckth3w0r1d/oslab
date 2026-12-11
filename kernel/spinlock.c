@@ -242,6 +242,9 @@ sys_rwlktest()
     return 0;
   }
 
+  if (ncpu_online < 4)
+    return -1;
+
   push_off();
   int id = cpuid();
 
@@ -541,36 +544,45 @@ snprint_lock(char *buf, int sz, struct spinlock *lk)
 int
 statslock(char *buf, int sz)
 {
-  int n;
+  int n = 0;
   int tot = 0;
 
   acquire(&lock_locks);
-  n = snprintf(buf, sz, "--- lock kmem stats\n");
+  if (n < sz)
+    n += snprintf(buf + n, sz - n, "--- lock kmem stats\n");
   for (int i = 0; i < NLOCK; i++) {
     if (locks[i] == 0)
-      break;
+      continue;
     if (strncmp(locks[i]->name, "kmem", strlen("kmem")) == 0) {
       tot += locks[i]->nts;
-      n += snprint_lock(buf + n, sz - n, locks[i]);
+      if (n < sz)
+        n += snprint_lock(buf + n, sz - n, locks[i]);
     }
   }
 
-  n += snprintf(buf + n, sz - n, "--- top 5 contended locks:\n");
+  if (n < sz)
+    n += snprintf(buf + n, sz - n, "--- top 5 contended locks:\n");
   int last = 100000000;
   // stupid way to compute top 5 contended locks
   for (int t = 0; t < 5; t++) {
-    int top = 0;
+    int top = -1;
     for (int i = 0; i < NLOCK; i++) {
       if (locks[i] == 0)
-        break;
-      if (locks[i]->nts > locks[top]->nts && locks[i]->nts < last) {
+        continue;
+      if (locks[i]->nts >= last)
+        continue;
+      if (top < 0 || locks[i]->nts > locks[top]->nts) {
         top = i;
       }
     }
-    n += snprint_lock(buf + n, sz - n, locks[top]);
+    if (top < 0)
+      break;
+    if (n < sz)
+      n += snprint_lock(buf + n, sz - n, locks[top]);
     last = locks[top]->nts;
   }
-  n += snprintf(buf + n, sz - n, "tot= %d\n", tot);
+  if (n < sz)
+    n += snprintf(buf + n, sz - n, "tot= %d\n", tot);
   release(&lock_locks);
   return n;
 }

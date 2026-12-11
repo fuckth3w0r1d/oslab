@@ -245,7 +245,7 @@ walkaddr(pagetable_t pagetable, uint64 va)
     return 0;
   pa = PTE2PA(*pte);
   if (superpte(pagetable, va) != 0)
-    pa += va & (SUPERPGSIZE - 1);
+    pa += PGROUNDDOWN(va) & (SUPERPGSIZE - 1);
   return pa;
 }
 
@@ -341,9 +341,7 @@ mappages(pagetable_t pagetable, uint64 va, uint64 size, uint64 pa, int perm)
   if (size == 0)
     panic("mappages: size");
 
-  if (size == SUPERPGSIZE) {
-    if (!SUPERALIGNED(va) || !SUPERALIGNED(pa))
-      panic("mappages: superpage not aligned");
+  if (size == SUPERPGSIZE && SUPERALIGNED(va) && SUPERALIGNED(pa)) {
     if ((pte = walksuper(pagetable, va, 1)) == 0)
       return -1;
     if (*pte & PTE_V)
@@ -437,7 +435,8 @@ uvmalloc(pagetable_t pagetable, uint64 oldsz, uint64 newsz, int xperm)
   for (a = oldsz; a < newsz;) {
     sz = PGSIZE;
     mem = 0;
-    if (superpages_enabled && SUPERALIGNED(a) && a + SUPERPGSIZE <= newsz &&
+    if (__atomic_load_n(&superpages_enabled, __ATOMIC_ACQUIRE) &&
+        SUPERALIGNED(a) && a + SUPERPGSIZE <= newsz &&
         super_region_blank(pagetable, a)) {
       mem = superalloc();
       if (mem)
@@ -554,9 +553,11 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
     *pte = PA2PTE(pa) | flags;
     krefinc((void *)pa);
   }
+  sfence_vma();
   return 0;
 
 err:
+  sfence_vma();
   uvmunmap(new, 0, i / PGSIZE, 1);
   return -1;
 }
@@ -596,8 +597,7 @@ copyout(pagetable_t pagetable, uint64 psz, uint64 dstva, char *src, uint64 len)
     }
 
     // 内核与用户共享的页面属于内核数据，用户写入一律拒绝。
-    if ((va0 >= KINFO && va0 <= KINFO + 2 * PGSIZE) ||
-        (va0 >= TRAPFRAME && va0 < TRAMPOLINE))
+    if (va0 >= KINFO && va0 < TRAMPOLINE)
       return -1;
 
     pte = walk(pagetable, va0, 0);
@@ -713,15 +713,22 @@ vmfault(pagetable_t pagetable, uint64 psz, uint64 va, int read)
 
   pte = walk(pagetable, va, 0);
   if (pte != 0 && (*pte & PTE_V)) {
-    if ((*pte & PTE_COW) == 0 || read || superpte(pagetable, va) != 0)
+    if ((*pte & PTE_COW) == 0 || (*pte & PTE_U) == 0 || read ||
+        superpte(pagetable, va) != 0)
       return 0;
     pa = PTE2PA(*pte);
+    flags = (PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW;
+    if (krefcount((void *)pa) == 1) {
+      *pte = PA2PTE(pa) | flags;
+      sfence_vma();
+      return pa;
+    }
     if ((mem = (uint64)kalloc()) == 0)
       if ((mem = (uint64)kcowalloc()) == 0)
         return 0;
     memmove((void *)mem, (void *)pa, PGSIZE);
-    flags = (PTE_FLAGS(*pte) | PTE_W) & ~PTE_COW;
     *pte = PA2PTE(mem) | flags;
+    sfence_vma();
     kfree((void *)pa);
     return mem;
   }

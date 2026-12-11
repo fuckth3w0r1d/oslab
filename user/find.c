@@ -1,6 +1,7 @@
 #include "kernel/param.h"
 #include "kernel/types.h"
 #include "kernel/stat.h"
+#include "kernel/fcntl.h"
 #include "user/user.h"
 #include "kernel/fs.h"
 
@@ -22,7 +23,7 @@ void find(char *path, char *name, char **exec_argv, int exec_argc, int exec_cmd)
     int fd;
     struct dirent de;
     struct stat st;
-    if((fd = open(path, 0)) < 0)
+    if((fd = open(path, O_RDONLY | O_NOFOLLOW)) < 0)
     {
         fprintf(2, "find: cannot open %s\n", path);
         return;
@@ -37,6 +38,7 @@ void find(char *path, char *name, char **exec_argv, int exec_argc, int exec_cmd)
     {
     case T_DEVICE:
     case T_FILE:
+    case T_SYMLINK:
         // 基本情况：path 本身是文件，看看是否匹配
         if(strcmp(fmtname(path), name) == 0)
         {
@@ -59,6 +61,8 @@ void find(char *path, char *name, char **exec_argv, int exec_argc, int exec_cmd)
                     }
                     argv[exec_argc] = path;
                     argv[exec_argc + 1] = 0;
+                    for(int i = 3; i < NOFILE; i++)
+                        close(i);
                     // 执行 cmd file
                     exec(argv[0], argv);
                     fprintf(2, "find: exec %s failed\n", argv[0]);
@@ -96,6 +100,8 @@ void find(char *path, char *name, char **exec_argv, int exec_argc, int exec_cmd)
                     }
                     argv[exec_argc] = path;
                     argv[exec_argc + 1] = 0;
+                    for(int i = 3; i < NOFILE; i++)
+                        close(i);
                     // 执行 cmd file
                     exec(argv[0], argv);
                     fprintf(2, "find: exec %s failed\n", argv[0]);

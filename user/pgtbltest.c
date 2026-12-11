@@ -26,6 +26,7 @@ main(int argc, char *argv[])
   pgaccess_test();
   ugetpid_test();
   ksuper_test();
+  supercfg(0);
   printf("pgtbltest: all tests succeeded\n");
   exit(0);
 }

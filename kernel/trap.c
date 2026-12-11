@@ -83,15 +83,13 @@ usertrap(void)
     kexit(-1);
 
   if (which_dev == 2) {
-    // 定时器：先判断闹钟，触发时把返回地址改成用户处理函数。
     if (p->alarm_ticks > 0 && p->alarm_active == 0) {
       p->alarm_passed++;
       if (p->alarm_passed >= p->alarm_ticks) {
-        memmove(p->saved_tf, p->trapframe, sizeof(struct trapframe));
+        p->alarm_passed = 0;
         p->alarm_active = 1;
+        memmove(p->saved_tf, p->trapframe, sizeof(struct trapframe));
         p->trapframe->epc = p->alarm_handler;
-        prepare_return();
-        return MAKE_SATP(p->pagetable);
       }
     }
     if (mycpu()->resched) {

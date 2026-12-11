@@ -9,6 +9,7 @@
 #include "fs.h"
 #include "sleeplock.h"
 #include "file.h"
+#include "stat.h"
 
 // Fetch the uint64 at addr from the current process.
 int
@@ -232,7 +233,19 @@ sandbox_denied(struct proc *p, int num)
   if (fetchstr(p->trapframe->a0, path, MAXPATH) < 0)
     return 1;
 
-  return strncmp(path, p->sandbox_path, MAXPATH) != 0;
+  if (strncmp(path, p->sandbox_path, MAXPATH) != 0)
+    return 1;
+
+  int is_sym = 0;
+  begin_op();
+  struct inode *ip = namei_nofollow(path);
+  if (ip != 0) {
+    ilock(ip);
+    is_sym = (ip->type == T_SYMLINK);
+    iunlockput(ip);
+  }
+  end_op();
+  return is_sym;
 }
 
 void
@@ -255,9 +268,16 @@ syscall(void)
              p->trapframe->a0);
 
     if (p->kinfo) {
+      uint xticks;
+      read_acquire(&tickslock);
+      xticks = ticks;
+      read_release(&tickslock);
       p->kinfo->seq++;
+      __sync_synchronize();
       p->kinfo->syscalls++;
-      p->kinfo->ticks = ticks;
+      p->kinfo->ticks = xticks;
+      p->kinfo->cpus = ncpu_online;
+      __sync_synchronize();
       p->kinfo->seq++;
     }
   } else {

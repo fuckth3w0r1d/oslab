@@ -62,3 +62,8 @@ kernelvec:
 
         # return to whatever we were doing in the kernel.
         sret
+
+.globl kernelmvec
+.align 4
+kernelmvec:
+        mret

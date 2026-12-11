@@ -48,16 +48,14 @@
 // 用户与内核页表在同一虚拟地址映射的跳板页，位于最高地址。
 #define TRAMPOLINE (MAXVA - PGSIZE)
 
-// 陷阱页紧贴在跳板页下方；用户可用内存的上界就是陷阱页。
+// 陷阱页紧贴在跳板页下方；共享页位于陷阱页之下，用户可用内存上界为 UTOP。
 #define TRAPFRAME (TRAMPOLINE - PGSIZE)
-#define UTOP      (TRAPFRAME)
+#define USYSCALL  (TRAPFRAME - PGSIZE)
+#define KINFO     (USYSCALL - PGSIZE)
+#define UTOP      (KINFO)
 
-// 内核栈从陷阱页之下开始，每个进程两页（一页栈，一页保护页）。
+// 内核栈在内核页表中从陷阱页之下开始，每个进程两页（一页栈，一页保护页）。
 #define KSTACK(p) (TRAPFRAME - ((p) + 1) * 2 * PGSIZE)
-
-// 两个只读共享页放在内核栈带之下的固定地址上，只出现在用户页表里。
-#define USYSCALL  (0x3ffff40000L)
-#define KINFO     (0x3ffff41000L)
 
 // User memory layout.
 // Address zero first:

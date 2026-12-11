@@ -19,7 +19,7 @@ sputc(char *s, char c)
 }
 
 static int
-sprintint(char *s, int xx, int base, int sign)
+sprintint(char *s, unsigned long cap, int xx, int base, int sign)
 {
   char buf[16];
   int i, n;
@@ -39,7 +39,7 @@ sprintint(char *s, int xx, int base, int sign)
     buf[i++] = '-';
 
   n = 0;
-  while (--i >= 0)
+  while (--i >= 0 && (unsigned long)n < cap)
     n += sputc(s + n, buf[i]);
   return n;
 }
@@ -49,7 +49,7 @@ snprintf(char *buf, unsigned long sz, const char *fmt, ...)
 {
   va_list ap;
   int i, c;
-  int off = 0;
+  unsigned long off = 0;
   char *s;
 
   va_start(ap, fmt);
@@ -63,10 +63,10 @@ snprintf(char *buf, unsigned long sz, const char *fmt, ...)
       break;
     switch (c) {
     case 'd':
-      off += sprintint(buf + off, va_arg(ap, int), 10, 1);
+      off += sprintint(buf + off, sz - off, va_arg(ap, int), 10, 1);
       break;
     case 'x':
-      off += sprintint(buf + off, va_arg(ap, int), 16, 1);
+      off += sprintint(buf + off, sz - off, va_arg(ap, int), 16, 1);
       break;
     case 's':
       if ((s = va_arg(ap, char *)) == 0)
@@ -80,9 +80,11 @@ snprintf(char *buf, unsigned long sz, const char *fmt, ...)
     default:
       // Print unknown % sequence to draw attention.
       off += sputc(buf + off, '%');
-      off += sputc(buf + off, c);
+      if (off < sz)
+        off += sputc(buf + off, c);
       break;
     }
   }
+  va_end(ap);
   return off;
 }

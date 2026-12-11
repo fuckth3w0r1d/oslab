@@ -142,11 +142,16 @@ backtrace(void)
   uint64 fp = r_fp();
   uint64 base = PGROUNDDOWN(fp);
   uint64 top = base + PGSIZE;
+  int depth = 0;
 
   printk("backtrace:\n");
-  while (fp >= base && fp < top) {
+  while (fp >= base + 16 && fp < top && (fp & 7) == 0 && depth < 64) {
     printk("%p\n", (void *)*(uint64 *)(fp - 8));
-    fp = *(uint64 *)(fp - 16);
+    uint64 next_fp = *(uint64 *)(fp - 16);
+    if (next_fp <= fp)
+      break;
+    fp = next_fp;
+    depth++;
   }
 }
 
