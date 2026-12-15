@@ -1,0 +1,83 @@
+riscv64-linux-gnu-ld: warning: kernel/kernel has a LOAD segment with RWX permissions
+riscv64-linux-gnu-ld: warning: user/_forktest has a LOAD segment with RWX permissions
+nmeta 131 (boot, super, log blocks 91, inode blocks 13, bitmap blocks 25) blocks 199869 total 200000
+balloc: first 2226 blocks have been allocated
+balloc: write bitmap block at sector 106
+[RUN ] MLFQ schedtest-preempt (4 CPU)
+[ OK ] schedtest-preempt
+[RUN ] MLFQ schedtest-feedback (4 CPU)
+[ OK ] schedtest-feedback
+[RUN ] MLFQ schedtest-aging (4 CPU)
+[ OK ] schedtest-aging
+[RUN ] MLFQ schedstat (4 CPU)
+xv6 kernel is booting
+
+scheduler: MLFQ
+hart 3 starting
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ schedstat
+Times in 1/1000 tick. PICKS counts dispatches.
+PID	CPU	STATE	CLASS	PRI	WEIGHT	RUN	VRUN	WAIT	PICKS	NAME
+1	0	sleep	MLFQ	0	-	838	-	52	44	init
+2	1	sleep	MLFQ	0	-	110	-	14	13	sh
+3	3	run	MLFQ	0	-	70	-	4	7	schedstat
+-1	0	run	IDLE	-	-	3875	-	0	38	idle/0
+-2	1	run	IDLE	-	-	3578	-	0	58	idle/1
+-3	2	run	IDLE	-	-	4108	-	0	37	idle/2
+-4	3	sleep	IDLE	-	-	4094	-	0	40	idle/3
+$
+[ OK ] schedstat
+[RUN ] MLFQ schedbench (1 CPU)
+xv6 kernel is booting
+
+scheduler: MLFQ
+init: starting sh
+$ schedbench
+schedbench: MLFQ, cpus=1, RUN/WAIT in 1/1000 tick
+MLFQ has no weights. Both runs use its default policy.
+default run 1 (60 ticks)
+TASK	WEIGHT	RUN	WAIT	PICKS	SHARE
+A	-	30091	30123	5	50.0%
+B	-	16075	44142	5	26.7%
+C	-	14044	46166	4	23.3%
+worker picks = 14
+default run 2 (60 ticks)
+TASK	WEIGHT	RUN	WAIT	PICKS	SHARE
+A	-	20057	40135	6	33.3%
+B	-	20077	40118	6	33.4%
+C	-	20056	40144	6	33.3%
+worker picks = 18
+schedbench: done
+$
+[ OK ] schedbench
+
+5/5 passed
+
+xv6 kernel is booting
+
+scheduler: MLFQ
+init: starting sh
+$ schedbench wake
+schedbench wake: MLFQ, samples=8, mean=1376, max=2914 timebase counts
+$
+
+xv6 kernel is booting
+
+scheduler: MLFQ
+hart 2 starting
+hart 1 starting
+hart 3 starting
+init: starting sh
+$ ostest all
+ostest: clock OK
+ostest: proc OK
+ostest: sync OK
+ostest: ipc OK
+ostest: file OK
+ostest: pgpte 0x22D6BCD7
+ostest: mem OK
+ostest: sched OK
+ostest: ALL PASSED
+$

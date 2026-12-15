@@ -1,0 +1,62 @@
+xv6 kernel is booting
+
+scheduler: CLASS (RT > FAIR > IDLE)
+init: starting sh
+$ schedbench wake
+schedbench wake: CLASS, samples=8, mean=982, max=1282 timebase counts
+$
+
+xv6 kernel is booting
+
+scheduler: CLASS (RT > FAIR > IDLE)
+init: starting sh
+$ schedstat rt 1
+Times in 1/1000 tick. PICKS counts dispatches.
+PID	CPU	STATE	CLASS	PRI	WEIGHT	RUN	VRUN	WAIT	PICKS	NAME
+1	0	sleep	FAIR	-	1024	553	553	28	45	init
+2	0	sleep	FAIR	-	1024	82	555	7	13	sh
+3	0	run	RT	1	-	78	-	4	8	schedstat
+-1	0	sleep	IDLE	-	-	3160	-	0	56	idle/0
+$
+
+xv6 kernel is booting
+
+scheduler: MLFQ
+init: starting sh
+$ schedbench wake
+schedbench wake: MLFQ, samples=8, mean=1059, max=1804 timebase counts
+$
+
+xv6 kernel is booting
+
+scheduler: MLFQ
+init: starting sh
+$ schedstat
+Times in 1/1000 tick. PICKS counts dispatches.
+PID	CPU	STATE	CLASS	PRI	WEIGHT	RUN	VRUN	WAIT	PICKS	NAME
+1	0	sleep	MLFQ	0	-	577	-	25	36	init
+2	0	sleep	MLFQ	0	-	84	-	5	7	sh
+3	0	run	MLFQ	0	-	73	-	8	4	schedstat
+-1	0	sleep	IDLE	-	-	3031	-	0	27	idle/0
+$
+
+xv6 kernel is booting
+
+scheduler: CLASS (RT > FAIR > IDLE)
+init: starting sh
+$ schedstat fair 2048
+Times in 1/1000 tick. PICKS counts dispatches.
+PID	CPU	STATE	CLASS	PRI	WEIGHT	RUN	VRUN	WAIT	PICKS	NAME
+1	0	sleep	FAIR	-	1024	692	692	43	45	init
+2	0	sleep	FAIR	-	1024	83	696	8	13	sh
+3	0	run	FAIR	-	2048	68	753	3	8	schedstat
+-1	0	sleep	IDLE	-	-	3141	-	0	48	idle/0
+$
+
+xv6 kernel is booting
+
+scheduler: CLASS (RT > FAIR > IDLE)
+init: starting sh
+$ schedstat rt 4
+usage: schedstat [rt 0..3 | fair 128..4096] (options require CLASS)
+$

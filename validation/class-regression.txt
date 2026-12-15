@@ -1,0 +1,119 @@
+[RUN ] CLASS ostest (4 CPU)
+[ OK ] ostest
+[RUN ] CLASS pgtbltest (4 CPU)
+[ OK ] pgtbltest
+[RUN ] CLASS kalloctest (4 CPU)
+[ OK ] kalloctest
+[RUN ] CLASS sysinfotest (4 CPU)
+[ OK ] sysinfotest
+[RUN ] CLASS bttest (4 CPU)
+[ OK ] bttest
+[RUN ] CLASS alarmtest (4 CPU)
+[ OK ] alarmtest
+[RUN ] CLASS cowtest (4 CPU)
+[ OK ] cowtest
+[RUN ] CLASS rwlktest (4 CPU)
+[ OK ] rwlktest
+[RUN ] CLASS class-single (1 CPU)
+xv6 kernel is booting
+
+scheduler: CLASS (RT > FAIR > IDLE)
+init: starting sh
+$ classtest
+classtest: 1 CPU(s)
+[PASS] invalid policies and parameters
+[PASS] per-CPU idle tasks and timed wakeup
+  wake delay=0 ticks, lower task ran 0 more time units
+[PASS] RT priority preemption
+  wake delay=0 ticks, lower task ran 0 more time units
+[PASS] RT preempts FAIR
+  runtime=8032585/8022207, peer dispatches=4
+[PASS] RT round robin (2 ticks)
+  weights=1024/1024, second share=49% (target 50%)
+[PASS] FAIR equal weights
+  weights=1024/2048, second share=65% (target 66%)
+[PASS] FAIR weighted 1:2
+[PASS] return to FAIR
+classtest: ALL PASSED
+$
+[ OK ] class-single
+[RUN ] CLASS class-smp (4 CPU)
+xv6 kernel is booting
+
+scheduler: CLASS (RT > FAIR > IDLE)
+hart 3 starting
+hart 1 starting
+hart 2 starting
+init: starting sh
+$ classtest
+classtest: 4 CPU(s)
+[PASS] invalid policies and parameters
+[PASS] per-CPU idle tasks and timed wakeup
+  workers=8, CPU mask=0xF, observed CPU changes=49
+[PASS] multi-core progress and CPU coverage
+[PASS] return to FAIR
+classtest: ALL PASSED
+$
+[ OK ] class-smp
+[RUN ] CLASS schedstat (4 CPU)
+xv6 kernel is booting
+
+scheduler: CLASS (RT > FAIR > IDLE)
+hart 3 starting
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ schedstat
+Times in 1/1000 tick. PICKS counts dispatches.
+PID	CPU	STATE	CLASS	PRI	WEIGHT	RUN	VRUN	WAIT	PICKS	NAME
+1	1	sleep	FAIR	-	1024	822	822	53	45	init
+2	1	sleep	FAIR	-	1024	99	865	8	13	sh
+3	2	run	FAIR	-	1024	74	932	3	7	schedstat
+-1	0	run	IDLE	-	-	4028	-	0	28	idle/0
+-2	1	run	IDLE	-	-	3976	-	0	32	idle/1
+-3	2	sleep	IDLE	-	-	3831	-	0	39	idle/2
+-4	3	run	IDLE	-	-	4049	-	0	56	idle/3
+$
+[ OK ] schedstat
+[RUN ] CLASS schedbench (1 CPU)
+xv6 kernel is booting
+
+scheduler: CLASS (RT > FAIR > IDLE)
+init: starting sh
+$ schedbench
+schedbench: CLASS, cpus=1, RUN/WAIT in 1/1000 tick
+equal 1:1:1 (60 ticks)
+TASK	WEIGHT	RUN	WAIT	PICKS	SHARE
+A	1024	20074	40153	21	33.3%
+B	1024	20086	40149	21	33.4%
+C	1024	20056	40168	21	33.3%
+worker picks = 63
+weighted 1:1:2 (60 ticks)
+TASK	WEIGHT	RUN	WAIT	PICKS	SHARE
+A	1024	15031	45101	16	25.0%
+B	1024	15030	45099	16	25.0%
+C	2048	30065	30070	17	50.0%
+worker picks = 49
+schedbench: done
+$
+[ OK ] schedbench
+[RUN ] CLASS bigfile (4 CPU)
+[ OK ] bigfile
+[RUN ] CLASS symlinktest (4 CPU)
+[ OK ] symlinktest
+[RUN ] CLASS usertests (4 CPU)
+[ OK ] usertests
+[RUN ] CLASS trace (4 CPU)
+[ OK ] trace
+[RUN ] CLASS sandbox (4 CPU)
+[ OK ] sandbox
+[RUN ] CLASS sbtest-escape (4 CPU)
+[ OK ] sbtest-escape
+[RUN ] CLASS sbtest-forkpath (4 CPU)
+[ OK ] sbtest-forkpath
+[RUN ] CLASS primes (4 CPU)
+[ OK ] primes
+[RUN ] CLASS pipe-stats (4 CPU)
+[ OK ] pipe-stats
+
+21/21 passed

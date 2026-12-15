@@ -1,0 +1,113 @@
+riscv64-linux-gnu-ld: warning: kernel/kernel has a LOAD segment with RWX permissions
+[RUN ] CLASS class-single (1 CPU)
+xv6 kernel is booting
+
+scheduler: CLASS (RT > FAIR > IDLE)
+init: starting sh
+$ classtest
+classtest: 1 CPU(s)
+[PASS] invalid policies and parameters
+[PASS] per-CPU idle tasks and timed wakeup
+  wake delay=0 ticks, lower task ran 0 more time units
+[PASS] RT priority preemption
+  wake delay=0 ticks, lower task ran 0 more time units
+[PASS] RT preempts FAIR
+  runtime=8052891/8036047, peer dispatches=4
+[PASS] RT round robin (2 ticks)
+  weights=1024/1024, second share=50% (target 50%)
+[PASS] FAIR equal weights
+  weights=1024/2048, second share=65% (target 66%)
+[PASS] FAIR weighted 1:2
+[PASS] return to FAIR
+classtest: ALL PASSED
+$
+[ OK ] class-single
+[RUN ] CLASS class-smp (4 CPU)
+xv6 kernel is booting
+
+scheduler: CLASS (RT > FAIR > IDLE)
+hart 1 starting
+hart 2 starting
+hart 3 starting
+init: starting sh
+$ classtest
+classtest: 4 CPU(s)
+[PASS] invalid policies and parameters
+[PASS] per-CPU idle tasks and timed wakeup
+  workers=8, CPU mask=0xF, observed CPU changes=49
+[PASS] multi-core progress and CPU coverage
+[PASS] return to FAIR
+classtest: ALL PASSED
+$
+[ OK ] class-smp
+[RUN ] CLASS schedstat (4 CPU)
+xv6 kernel is booting
+
+scheduler: CLASS (RT > FAIR > IDLE)
+hart 3 starting
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ schedstat
+Times in 1/1000 tick. PICKS counts dispatches.
+PID	CPU	STATE	CLASS	PRI	WEIGHT	RUN	VRUN	WAIT	PICKS	NAME
+1	1	sleep	FAIR	-	1024	808	808	83	45	init
+2	3	sleep	FAIR	-	1024	120	852	6	13	sh
+3	1	run	FAIR	-	1024	63	909	6	7	schedstat
+-1	0	run	IDLE	-	-	1034	-	0	24	idle/0
+-2	1	sleep	IDLE	-	-	925	-	0	31	idle/1
+-3	2	run	IDLE	-	-	880	-	0	47	idle/2
+-4	3	run	IDLE	-	-	623	-	0	52	idle/3
+$
+[ OK ] schedstat
+[RUN ] CLASS schedbench (1 CPU)
+xv6 kernel is booting
+
+scheduler: CLASS (RT > FAIR > IDLE)
+init: starting sh
+$ schedbench
+schedbench: CLASS, cpus=1, RUN/WAIT in 1/1000 tick
+equal 1:1:1 (60 ticks)
+TASK	WEIGHT	RUN	WAIT	PICKS	SHARE
+A	1024	20049	40158	21	33.3%
+B	1024	20059	40151	21	33.3%
+C	1024	20083	40130	21	33.4%
+worker picks = 63
+weighted 1:1:2 (60 ticks)
+TASK	WEIGHT	RUN	WAIT	PICKS	SHARE
+A	1024	15046	45136	16	25.0%
+B	1024	15040	45135	16	25.0%
+C	2048	30081	30098	22	50.0%
+worker picks = 54
+schedbench: done
+$
+[ OK ] schedbench
+
+4/4 passed
+
+xv6 kernel is booting
+
+scheduler: CLASS (RT > FAIR > IDLE)
+init: starting sh
+$ schedbench wake
+schedbench wake: CLASS, samples=8, mean=1096, max=2191 timebase counts
+$
+
+xv6 kernel is booting
+
+scheduler: CLASS (RT > FAIR > IDLE)
+hart 3 starting
+hart 2 starting
+hart 1 starting
+init: starting sh
+$ ostest all
+ostest: clock OK
+ostest: proc OK
+ostest: sync OK
+ostest: ipc OK
+ostest: file OK
+ostest: pgpte 0x22FC64D7
+ostest: mem OK
+ostest: sched OK
+ostest: ALL PASSED
+$

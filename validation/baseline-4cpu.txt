@@ -1,0 +1,22 @@
+[ OK ] ostest
+[ OK ] pgtbltest
+[ OK ] kalloctest
+[ OK ] sysinfotest
+[ OK ] bttest
+[ OK ] alarmtest
+[ OK ] cowtest
+[ OK ] rwlktest
+[ OK ] schedtest-preempt
+[ OK ] schedtest-feedback
+[ OK ] schedtest-aging
+[ OK ] bigfile
+[ OK ] symlinktest
+[ OK ] usertests
+[ OK ] trace
+[ OK ] sandbox
+[ OK ] sbtest-escape
+[ OK ] sbtest-forkpath
+[ OK ] primes
+[ OK ] pipe-stats
+
+20/20 passed
