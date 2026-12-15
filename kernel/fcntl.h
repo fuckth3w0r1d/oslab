@@ -4,3 +4,12 @@
 #define O_CREATE   0x200
 #define O_TRUNC    0x400
 #define O_NOFOLLOW 0x800 // 打开符号链接本身而不是目标
+
+// mmap 映射权限与映射类型
+#define PROT_NONE  0x0
+#define PROT_READ  0x1
+#define PROT_WRITE 0x2
+#define PROT_EXEC  0x4
+
+#define MAP_SHARED  0x01
+#define MAP_PRIVATE 0x02

@@ -38,6 +38,42 @@ sys_wait(void)
 }
 
 uint64
+sys_mmap(void)
+{
+  uint64 addr, paddr;
+  int length, prot, flags, fd, offset;
+  struct file *f;
+
+  argaddr(0, &addr);
+  argint(1, &length);
+  argint(2, &prot);
+  argint(3, &flags);
+  argint(4, &fd);
+  argint(5, &offset);
+  if (length <= 0 || offset < 0)
+    return -1;
+  if (fd < 0 || fd >= NOFILE || (f = myproc()->ofile[fd]) == 0)
+    return -1;
+  if (vma_mmap(myproc(), addr, (uint64)length, prot, flags, f,
+               (uint64)offset, &paddr) < 0)
+    return -1;
+  return paddr;
+}
+
+uint64
+sys_munmap(void)
+{
+  uint64 addr;
+  int length;
+
+  argaddr(0, &addr);
+  argint(1, &length);
+  if (length <= 0)
+    return -1;
+  return vma_munmap(myproc(), addr, (uint64)length);
+}
+
+uint64
 sys_sbrk(void)
 {
   uint64 addr;
@@ -58,7 +94,7 @@ sys_sbrk(void)
     // memory, vmfault() will allocate it.
     if (addr + n < addr)
       return -1;
-    if (addr + n > UTOP)
+    if (addr + n > vma_lowest(myproc()))
       return -1;
     myproc()->sz += n;
   }

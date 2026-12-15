@@ -129,8 +129,9 @@ kexec(char *path, char **argv)
       last = s + 1;
   safestrcpy(p->name, last, sizeof(p->name));
 
-  // Commit to the user image.
+  // Commit to the user image. 旧地址空间中的文件映射需要先写回并解除。
   oldpagetable = p->pagetable;
+  vma_cleanup(p, oldpagetable);
   p->pagetable = pagetable;
   p->sz = sz;
   p->trapframe->epc = elf.entry; // initial program counter = ulib.c:start()

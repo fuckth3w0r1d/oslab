@@ -198,6 +198,7 @@ found:
   p->alarm_handler = 0;
   p->alarm_passed = 0;
   p->alarm_active = 0;
+  memset(p->vmas, 0, sizeof(p->vmas));
   p->prio = 0;
   p->remaining = quantum[0];
   p->ticks_used = 0;
@@ -335,7 +336,7 @@ growproc(int n)
 
   sz = p->sz;
   if (n > 0) {
-    if (sz + n > UTOP) {
+    if (sz + n < sz || sz + n > vma_lowest(p)) {
       return -1;
     }
     if ((sz = uvmalloc(p->pagetable, sz, sz + n, PTE_W)) == 0) {
@@ -369,6 +370,12 @@ kfork(void)
     return -1;
   }
   np->sz = p->sz;
+
+  if (vma_fork(p, np) < 0) {
+    freeproc(np);
+    release(&np->lock);
+    return -1;
+  }
 
   // copy saved user registers.
   *(np->trapframe) = *(p->trapframe);
@@ -430,6 +437,9 @@ kexit(int status)
 
   if (p == initproc)
     panic("init exiting");
+
+  // 写回共享映射的脏页、解除映射并释放 VMA 的文件引用。
+  vma_cleanup(p, p->pagetable);
 
   // Close all open files.
   for (int fd = 0; fd < NOFILE; fd++) {

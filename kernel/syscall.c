@@ -16,8 +16,8 @@ int
 fetchaddr(uint64 addr, uint64 *ip)
 {
   struct proc *p = myproc();
-  if (addr >= p->sz ||
-      addr + sizeof(uint64) > p->sz) // both tests needed, in case of overflow
+  if (addr >= MAXVA ||
+      addr + sizeof(uint64) > MAXVA) // both tests needed, in case of overflow
     return -1;
   if (copyin(p->pagetable, p->sz, (char *)ip, addr, sizeof(*ip)) != 0)
     return -1;
@@ -123,6 +123,8 @@ extern uint64 sys_supercfg(void);
 extern uint64 sys_kinfo(void);
 extern uint64 sys_setpriority(void);
 extern uint64 sys_getpriority(void);
+extern uint64 sys_mmap(void);
+extern uint64 sys_munmap(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -166,6 +168,8 @@ static uint64 (*syscalls[])(void) = {
   [SYS_kinfo]     = sys_kinfo,
   [SYS_setpriority] = sys_setpriority,
   [SYS_getpriority] = sys_getpriority,
+  [SYS_mmap]        = sys_mmap,
+  [SYS_munmap]      = sys_munmap,
   // clang-format on
 };
 
@@ -210,6 +214,8 @@ static const char *syscall_names[] = {
   [SYS_kinfo]     = "kinfo",
   [SYS_setpriority] = "setpriority",
   [SYS_getpriority] = "getpriority",
+  [SYS_mmap]        = "mmap",
+  [SYS_munmap]      = "munmap",
   // clang-format on
 };
 

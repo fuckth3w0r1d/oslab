@@ -13,3 +13,4 @@
 #define MAXPATH     128               // maximum file path name
 #define USERSTACK   2                 // user stack pages
 #define NSUPERPG    32                // 超级页池大小（2MB 为单位）
+#define MAXVMA      32                // 每个进程的 VMA 上限

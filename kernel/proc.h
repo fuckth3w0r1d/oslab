@@ -1,6 +1,17 @@
 struct usyscall;
 struct kinfo;
 
+// 虚拟内存区域（VMA）：由 mmap 创建的文件映射。
+struct vma {
+  int used;
+  uint64 addr;       // 起始虚拟地址（页对齐）
+  uint64 length;     // 长度（页对齐）
+  int prot;          // PROT_READ/PROT_WRITE/PROT_EXEC
+  int flags;         // MAP_SHARED / MAP_PRIVATE
+  uint64 offset;     // 文件内起始偏移
+  struct file *file; // 映射持有的文件引用
+};
+
 // Saved registers for kernel context switches.
 struct context {
   uint64 ra;
@@ -121,6 +132,7 @@ struct proc {
 
   struct usyscall *usyscall; // 与用户共享的 pid 页
   struct kinfo *kinfo;       // 与用户共享的内核信息页
+  struct vma vmas[MAXVMA];    // 文件映射区域
 
   uint64 trace_mask;    // 需要跟踪的系统调用位图
   uint64 sandbox_mask;  // 需要拒绝的系统调用位图

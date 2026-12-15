@@ -614,6 +614,10 @@ copyout(pagetable_t pagetable, uint64 psz, uint64 dstva, char *src, uint64 len)
       n = len;
     memmove((void *)(pa0 + (dstva - va0)), src, n);
 
+    // 内核写入不经过用户态 store，需要手动置脏，供 MAP_SHARED
+    // 写回时识别；对普通匿名页置脏位没有副作用。
+    *pte |= PTE_D;
+
     len -= n;
     src += n;
     dstva = va0 + PGSIZE;
@@ -706,6 +710,16 @@ vmfault(pagetable_t pagetable, uint64 psz, uint64 va, int read)
 {
   uint64 mem, pa, flags;
   pte_t *pte;
+  struct proc *p;
+
+  // 当前进程的 VMA 页由文件按需装入；exec 为尚不存在的新地址空间
+  // 准备栈时使用另一张页表，不能走当前进程的 VMA。
+  p = myproc();
+  if (p != 0 && p->pagetable == pagetable) {
+    struct vma *v = vma_find(p, va);
+    if (v != 0)
+      return vmafault(p, v, va, read);
+  }
 
   if (va >= psz)
     return 0;

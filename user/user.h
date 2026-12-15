@@ -43,6 +43,8 @@ int supercfg(int);
 int kinfo(struct kinfo *);
 int setpriority(int);
 int getpriority(void);
+void *mmap(void *, int, int, int, int, int);
+int munmap(void *, int);
 
 // ulib.c
 int stat(const char *, struct stat *);

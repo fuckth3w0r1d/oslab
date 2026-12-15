@@ -10,6 +10,7 @@ struct rwspinlock;
 struct sleeplock;
 struct stat;
 struct superblock;
+struct vma;
 
 // bio.c
 void            binit(void);
@@ -207,6 +208,17 @@ void            vmprint(pagetable_t);
 pte_t *         pgpte(pagetable_t, uint64);
 int             superpage_at(pagetable_t, uint64);
 void            kpgtbl_super_stats(uint64*, uint64*);
+
+// vma.c
+int             vma_mmap(struct proc*, uint64, uint64, int, int,
+                         struct file*, uint64, uint64*);
+int             vma_munmap(struct proc*, uint64, uint64);
+int             vma_fork(struct proc*, struct proc*);
+void            vma_cleanup(struct proc*, pagetable_t);
+uint64          vma_lowest(struct proc*);
+struct vma*     vma_find(struct proc*, uint64);
+uint64          vmafault(struct proc*, struct vma*, uint64, int);
+int             vma_prefault(struct proc*, uint64, uint64, int);
 
 // plic.c
 void            plicinit(void);

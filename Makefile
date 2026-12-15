@@ -15,6 +15,7 @@ OBJS = \
   $K/string.o \
   $K/main.o \
   $K/vm.o \
+  $K/vma.o \
   $K/proc.o \
   $K/swtch.o \
   $K/trampoline.o \
@@ -169,6 +170,8 @@ UPROGS=\
 	$U/_bttest\
 	$U/_alarmtest\
 	$U/_cowtest\
+	$U/_mmaptest\
+	$U/_mmapextra\
 	$U/_kalloctest\
 	$U/_stats\
 	$U/_rwlktest\

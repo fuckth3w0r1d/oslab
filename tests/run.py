@@ -35,6 +35,8 @@ CASES = [
     ("alarmtest", "alarmtest", ["test0 passed", "test1 passed", "test2 passed",
                                 "test3 passed"], 90),
     ("cowtest", "cowtest", ["ALL COW TESTS PASSED"], 120),
+    ("mmaptest", "mmaptest", ["mmaptest: all tests succeeded"], 180),
+    ("mmapextra", "mmapextra", ["mmapextra: all tests succeeded"], 180),
     ("rwlktest", "rwlktest", ["4/4 CPUs succeeded"], 90),
     ("schedtest-preempt", "schedtest preempt", ["schedtest preempt: OK"], 90),
     ("schedtest-feedback", "schedtest feedback", ["schedtest feedback: OK"], 90),
