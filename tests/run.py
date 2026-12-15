@@ -4,7 +4,9 @@
 每个用例单独启动一个 QEMU 进程，读到期望的输出行就结束该进程，
 因此一个用例里残留的文件、进程和内存不会影响下一个用例。用法：
 
-    python3 tests/run.py              # 全部用例
+    make test SCHED=CLASS            # 合并功能 + 新调度类
+    make test SCHED=MLFQ             # 合并功能 + 原调度器
+    make test-sched SCHED=CLASS      # 只跑调度验证和对比测试
     python3 tests/run.py pgtbltest    # 只跑指定用例
     CPUS=2 python3 tests/run.py       # 指定 CPU 数
     QEMU_TIMEOUT=300 python3 tests/run.py
@@ -39,6 +41,15 @@ CASES = [
     ("schedtest-preempt", "schedtest preempt", ["schedtest preempt: OK"], 90),
     ("schedtest-feedback", "schedtest feedback", ["schedtest feedback: OK"], 90),
     ("schedtest-aging", "schedtest aging", ["schedtest aging: OK"], 120),
+    ("class-single", "classtest", ["classtest: 1 CPU(s)",
+        "[PASS] RT priority preemption", "[PASS] RT preempts FAIR",
+        "[PASS] RT round robin", "[PASS] FAIR equal weights",
+        "[PASS] FAIR weighted 1:2", "classtest: ALL PASSED"], 120),
+    ("class-smp", "classtest", ["classtest: 4 CPU(s)",
+        "[PASS] multi-core progress and CPU coverage",
+        "[PASS] per-CPU idle tasks and timed wakeup", "classtest: ALL PASSED"], 120),
+    ("schedstat", "schedstat", ["PICKS", "idle/0"], 30),
+    ("schedbench", "schedbench", ["worker picks =", "schedbench: done"], 120),
     # bigfile 要写满 65803 个数据块，在较慢的机器上需要数分钟。
     ("bigfile", "bigfile", ["bigfile done; ok"], 900),
     ("symlinktest", "symlinktest", ["test concurrent symlinks: ok"], 120),
@@ -109,7 +120,7 @@ def run_case(cmd, expect, cpus, timeout):
         if all(e in text for e in expect):
             ok = True
             break
-        if proc.poll() is not None:
+        if "panic:" in text or text.rstrip().endswith("\n$") or proc.poll() is not None:
             break
     lines = buf.decode(errors="replace").replace("\r", "").splitlines()
 
@@ -128,6 +139,12 @@ def run_case(cmd, expect, cpus, timeout):
 def main():
     cpus = int(os.environ.get("CPUS", "4"))
     budget = int(os.environ.get("QEMU_TIMEOUT", "0"))
+    mode = os.environ.get("SCHED")
+    if not mode:
+        mode = "MLFQ" if os.path.exists(os.path.join(ROOT, "kernel/.sched-MLFQ")) else "CLASS"
+    if mode not in ("CLASS", "MLFQ") or not 1 <= cpus <= 8:
+        print("SCHED must be CLASS or MLFQ and CPUS must be 1..8", file=sys.stderr)
+        return 1
     wanted = sys.argv[1:]
     if wanted:
         known = {c[0] for c in CASES}
@@ -135,7 +152,12 @@ def main():
         if unknown:
             print(f"error: unknown test case(s): {', '.join(unknown)}", file=sys.stderr)
             return 1
-    cases = [c for c in CASES if not wanted or c[0] in wanted]
+    incompatible = "schedtest-" if mode == "CLASS" else "class-"
+    if any(name.startswith(incompatible) for name in wanted):
+        print(f"incompatible test for {mode}: rebuild with the other SCHED mode", file=sys.stderr)
+        return 1
+    cases = [c for c in CASES if not c[0].startswith(incompatible)
+             and (not wanted or c[0] in wanted)]
     if not cases:
         print("error: no test cases selected", file=sys.stderr)
         return 1
@@ -144,7 +166,15 @@ def main():
     for name, cmd, expect, timeout in cases:
         if budget:
             timeout = budget
-        ok, lines = run_case(cmd, expect, cpus, timeout)
+        # RT and FAIR need one contended core. The rwlock barrier and the
+        # existing MLFQ aging test assume four. All other cases use CPUS.
+        fixed = {"class-single": 1, "class-smp": 4, "schedbench": 1,
+                 "rwlktest": 4, "schedtest-aging": 4}
+        cores = fixed.get(name, cpus)
+        print(f"[RUN ] {mode} {name} ({cores} CPU)", flush=True)
+        ok, lines = run_case(cmd, expect, cores, timeout)
+        if ok and name in ("class-single", "class-smp", "schedstat", "schedbench"):
+            print("\n".join(lines).strip(), flush=True)
         if ok:
             print(f"[ OK ] {name}", flush=True)
         else:

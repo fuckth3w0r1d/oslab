@@ -2,6 +2,7 @@
 
 struct stat;
 struct sysinfo;
+struct schedinfo;
 struct kinfo;
 
 // system calls
@@ -43,6 +44,9 @@ int supercfg(int);
 int kinfo(struct kinfo *);
 int setpriority(int);
 int getpriority(void);
+int setsched(int, int);
+int getsched(int, struct schedinfo *);
+int schedlist(struct schedinfo *, int);
 
 // ulib.c
 int stat(const char *, struct stat *);

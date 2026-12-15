@@ -132,6 +132,10 @@ struct proc {
   int alarm_active;     // 是否正在执行处理函数
 
   // 运行队列相关：进程在运行队列上时由队列锁保护，运行时由 p->lock 保护。
+  int policy;         // see schedinfo.h
+  int weight;         // FAIR share, default 1024
+  uint64 runtime, vruntime, switches, waittime;
+  uint64 started, queued; // time counter at last dispatch/enqueue
   int prio;           // 当前队列层
   int remaining;      // 本时间片剩余滴答
   int ticks_used;     // 上次换层以来使用的滴答

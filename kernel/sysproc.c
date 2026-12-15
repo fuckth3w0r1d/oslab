@@ -5,6 +5,7 @@
 #include "memlayout.h"
 #include "spinlock.h"
 #include "proc.h"
+#include "sched.h"
 #include "vm.h"
 #include "sysinfo.h"
 
@@ -356,4 +357,35 @@ uint64
 sys_getpriority(void)
 {
   return myproc()->prio;
+}
+
+uint64
+sys_setsched(void)
+{
+  int policy, param;
+  argint(0, &policy);
+  argint(1, &param);
+  return sched_set(policy, param);
+}
+
+uint64
+sys_getsched(void)
+{
+  int pid;
+  uint64 out;
+  argint(0, &pid);
+  argaddr(1, &out);
+  if (pid < 0)
+    return -1;
+  return sched_read(pid ? pid : myproc()->pid, out, 1) == 1 ? 0 : -1;
+}
+
+uint64
+sys_schedlist(void)
+{
+  uint64 out;
+  int cap;
+  argaddr(0, &out);
+  argint(1, &cap);
+  return sched_read(0, out, cap);
 }

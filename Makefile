@@ -1,7 +1,8 @@
 # 综合实验的单一构建配置：一次编译出包含全部实验功能的简易 OS。
 #   make            构建内核和文件系统镜像
 #   make qemu       启动 QEMU
-#   make test       在 QEMU 中运行全部自测（tests/run.py）
+#   make test       在 QEMU 中运行当前模式的全部自测（tests/run.py）
+#   make test-sched  只运行当前模式的调度测试，SCHED=CLASS 或 SCHED=MLFQ
 #   make clean      清理构建产物
 
 K=kernel
@@ -9,13 +10,28 @@ U=user
 
 all: $K/kernel fs.img
 
+# Select the policy at link time. A stamp makes switching modes without
+# make clean safe even when both sets of object files already exist.
+SCHED ?= CLASS
+ifeq ($(SCHED),CLASS)
+SCHED_OBJS = $K/sched.o $K/sched_rt.o $K/sched_fair.o
+else ifeq ($(SCHED),MLFQ)
+SCHED_OBJS = $K/sched_mlfq.o
+else
+$(error SCHED must be CLASS or MLFQ)
+endif
+SCHED_STAMP = $K/.sched-$(SCHED)
+$(SCHED_STAMP):
+	@rm -f $K/.sched-CLASS $K/.sched-MLFQ
+	@touch $@
+
 OBJS = \
   $K/entry.o \
   $K/kalloc.o \
   $K/string.o \
   $K/main.o \
   $K/vm.o \
-  $K/proc.o \
+  $K/proc.o $(SCHED_OBJS) $K/sched_idle.o $K/sched_stats.o \
   $K/swtch.o \
   $K/trampoline.o \
   $K/trap.o \
@@ -95,7 +111,7 @@ endif
 
 LDFLAGS = -z max-page-size=4096
 
-$K/kernel: $(OBJS) $K/kernel.ld
+$K/kernel: $(OBJS) $K/kernel.ld $(SCHED_STAMP)
 	$(LD) $(LDFLAGS) -T $K/kernel.ld -o $K/kernel $(OBJS)
 	$(OBJDUMP) -S $K/kernel > $K/kernel.asm
 	$(OBJDUMP) -t $K/kernel | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $K/kernel.sym
@@ -173,6 +189,9 @@ UPROGS=\
 	$U/_stats\
 	$U/_rwlktest\
 	$U/_schedtest\
+	$U/_schedstat\
+	$U/_schedbench\
+	$U/_classtest\
 	$U/_bigfile\
 	$U/_symlinktest\
 	$U/_ostest\
@@ -190,7 +209,7 @@ newfs.img:
 clean:
 	rm -rf *.tex *.dvi *.idx *.aux *.log *.ind *.ilg *.dSYM *.zip *.pcap \
 	*/*.o */*.d */*.asm */*.sym \
-	$K/kernel fs.img fs.img.bk TAGS \
+	$K/kernel $K/.sched-CLASS $K/.sched-MLFQ fs.img fs.img.bk TAGS \
 	mkfs/mkfs .gdbinit \
 	$U/usys.S $U/_* \
 	$(UPROGS)
@@ -225,8 +244,13 @@ qemu-gdb: $K/kernel .gdbinit fs.img
 print-gdbport:
 	@echo $(GDBPORT)
 
+.PHONY: test-sched
+test-sched: $K/kernel fs.img
+	SCHED=$(SCHED) CPUS=$(CPUS) python3 tests/run.py schedstat schedbench \
+	  $(if $(filter CLASS,$(SCHED)),class-single class-smp,schedtest-preempt schedtest-feedback schedtest-aging)
+
 test: $K/kernel fs.img
-	python3 tests/run.py
+	SCHED=$(SCHED) CPUS=$(CPUS) python3 tests/run.py
 
 .PHONY: all clean test check-qemu-version qemu qemu-fs qemu-gdb newfs.img print-gdbport
 

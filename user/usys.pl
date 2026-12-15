@@ -59,3 +59,6 @@ entry("supercfg");
 entry("kinfo");
 entry("setpriority");
 entry("getpriority");
+entry("setsched");
+entry("getsched");
+entry("schedlist");

@@ -123,6 +123,9 @@ extern uint64 sys_supercfg(void);
 extern uint64 sys_kinfo(void);
 extern uint64 sys_setpriority(void);
 extern uint64 sys_getpriority(void);
+extern uint64 sys_setsched(void);
+extern uint64 sys_getsched(void);
+extern uint64 sys_schedlist(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -166,6 +169,9 @@ static uint64 (*syscalls[])(void) = {
   [SYS_kinfo]     = sys_kinfo,
   [SYS_setpriority] = sys_setpriority,
   [SYS_getpriority] = sys_getpriority,
+  [SYS_setsched] = sys_setsched,
+  [SYS_getsched] = sys_getsched,
+  [SYS_schedlist] = sys_schedlist,
   // clang-format on
 };
 
@@ -210,6 +216,9 @@ static const char *syscall_names[] = {
   [SYS_kinfo]     = "kinfo",
   [SYS_setpriority] = "setpriority",
   [SYS_getpriority] = "getpriority",
+  [SYS_setsched] = "setsched",
+  [SYS_getsched] = "getsched",
+  [SYS_schedlist] = "schedlist",
   // clang-format on
 };
 

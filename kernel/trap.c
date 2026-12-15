@@ -5,6 +5,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
+#include "sched.h"
 
 struct rwspinlock tickslock;
 uint ticks;
@@ -92,11 +93,12 @@ usertrap(void)
         p->trapframe->epc = p->alarm_handler;
       }
     }
-    if (mycpu()->resched) {
-      mycpu()->resched = 0;
-      yield();
-    }
   }
+  // A pipe write or other system call can also wake a higher-priority task.
+  // Check only at a safe boundary, never while still holding a device lock.
+  intr_off();
+  if (sched_pending())
+    yield();
 
   prepare_return();
 
@@ -167,8 +169,7 @@ kerneltrap()
   }
 
   // give up the CPU if this is a timer interrupt.
-  if (which_dev == 2 && myproc() != 0 && mycpu()->resched) {
-    mycpu()->resched = 0;
+  if (which_dev == 2 && myproc() != 0 && sched_pending()) {
     yield();
   }
 
@@ -195,7 +196,7 @@ clockintr()
   // ask for the next timer interrupt. this also clears
   // the interrupt request. 1000000 is about a tenth
   // of a second.
-  w_stimecmp(r_time() + 1000000);
+  w_stimecmp(r_time() + SCHED_TICK);
 }
 
 // check if it's an external interrupt or software interrupt,

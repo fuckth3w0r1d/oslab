@@ -127,7 +127,9 @@ kexec(char *path, char **argv)
   for (last = s = path; *s; s++)
     if (*s == '/')
       last = s + 1;
+  acquire(&p->lock);
   safestrcpy(p->name, last, sizeof(p->name));
+  release(&p->lock);
 
   // Commit to the user image.
   oldpagetable = p->pagetable;
