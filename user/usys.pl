@@ -59,3 +59,5 @@ entry("supercfg");
 entry("kinfo");
 entry("setpriority");
 entry("getpriority");
+entry("getuid");
+entry("setuid");

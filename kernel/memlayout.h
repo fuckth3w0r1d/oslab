@@ -72,6 +72,7 @@
 
 struct usyscall {
   int pid;
+  uint64 stack_guard;
 };
 
 struct kinfo {

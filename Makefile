@@ -83,15 +83,17 @@ CFLAGS += -fno-builtin-free
 CFLAGS += -fno-builtin-memcpy -Wno-main
 CFLAGS += -fno-builtin-printf -fno-builtin-fprintf -fno-builtin-vprintf
 CFLAGS += -I.
-CFLAGS += $(shell $(CC) -fno-stack-protector -E -x c /dev/null >/dev/null 2>&1 && echo -fno-stack-protector)
+CFLAGS += -fstack-protector-strong
 
-# Disable PIE when possible (for Ubuntu 16.10 toolchain)
+KCFLAGS = $(CFLAGS)
 ifneq ($(shell $(CC) -dumpspecs 2>/dev/null | grep -e '[^f]no-pie'),)
-CFLAGS += -fno-pie -no-pie
+KCFLAGS += -fno-pie -no-pie
 endif
 ifneq ($(shell $(CC) -dumpspecs 2>/dev/null | grep -e '[^f]nopie'),)
-CFLAGS += -fno-pie -nopie
+KCFLAGS += -fno-pie -nopie
 endif
+
+UCFLAGS = $(CFLAGS) -fPIE
 
 LDFLAGS = -z max-page-size=4096
 
@@ -100,8 +102,14 @@ $K/kernel: $(OBJS) $K/kernel.ld
 	$(OBJDUMP) -S $K/kernel > $K/kernel.asm
 	$(OBJDUMP) -t $K/kernel | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $K/kernel.sym
 
+$K/start.o: $K/start.c
+	$(CC) $(KCFLAGS) -fno-stack-protector -c -o $@ $<
+
+$K/main.o: $K/main.c
+	$(CC) $(KCFLAGS) -fno-stack-protector -c -o $@ $<
+
 $K/%.o: $K/%.c
-	$(CC) $(CFLAGS) -c -o $@ $<
+	$(CC) $(KCFLAGS) -c -o $@ $<
 
 $K/%.o: $K/%.S
 	$(CC) -march=rv64gc -g $(DETFLAGS) -c -o $@ $<
@@ -111,21 +119,35 @@ tags: $(OBJS)
 
 ULIB = $U/ulib.o $U/usys.o $U/printf.o $U/umalloc.o $U/statistics.o
 
+$U/%.o: $U/%.c
+	$(CC) $(UCFLAGS) -c -o $@ $<
+
 _%: %.o $(ULIB) $U/user.ld
-	$(LD) $(LDFLAGS) -T $U/user.ld -o $@ $< $(ULIB)
+	$(LD) $(LDFLAGS) -pie --no-dynamic-linker -Bsymbolic -T $U/user.ld -o $@ $< $(ULIB)
 	$(OBJDUMP) -S $@ > $*.asm
 	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $*.sym
+
+$U/roppoc_vuln.o: $U/roppoc.c
+	$(CC) $(KCFLAGS) -fno-stack-protector -c -o $@ $<
+
+$U/_roppoc_vuln: $U/roppoc_vuln.o $(ULIB) $U/user.ld
+	$(LD) $(LDFLAGS) -T $U/user.ld -o $@ $< $(ULIB)
+	$(OBJDUMP) -S $@ > $U/roppoc_vuln.asm
+	$(OBJDUMP) -t $@ | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $U/roppoc_vuln.sym
+
+$U/roppoc_safe.o: $U/roppoc.c
+	$(CC) $(UCFLAGS) -c -o $@ $<
 
 $U/usys.S : $U/usys.pl
 	perl $U/usys.pl > $U/usys.S
 
 $U/usys.o : $U/usys.S
-	$(CC) $(CFLAGS) -c -o $U/usys.o $U/usys.S
+	$(CC) $(UCFLAGS) -c -o $U/usys.o $U/usys.S
 
-$U/_forktest: $U/forktest.o $(ULIB)
+$U/_forktest: $U/forktest.o $(ULIB) $U/user.ld
 	# forktest has less library code linked in - needs to be small
 	# in order to be able to max out the proc table.
-	$(LD) $(LDFLAGS) -N -e main -Ttext 0 -o $U/_forktest $U/forktest.o $U/ulib.o $U/usys.o
+	$(LD) $(LDFLAGS) -pie --no-dynamic-linker -Bsymbolic -T $U/user.ld -o $U/_forktest $U/forktest.o $U/ulib.o $U/usys.o
 	$(OBJDUMP) -S $U/_forktest > $U/forktest.asm
 
 mkfs/mkfs: mkfs/mkfs.c $K/fs.h $K/param.h
@@ -176,6 +198,10 @@ UPROGS=\
 	$U/_bigfile\
 	$U/_symlinktest\
 	$U/_ostest\
+	$U/_roppoc_vuln\
+	$U/_roppoc_safe\
+	$U/_runas\
+	$U/_sectest\
 
 UEXTRA = user/findtest.sh user/exec.sh
 

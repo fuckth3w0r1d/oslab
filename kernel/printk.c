@@ -172,3 +172,24 @@ printkinit(void)
 {
   initlock(&pr.lock, "pr");
 }
+
+static uint64 rng_seq = 0;
+
+uint64
+krand64(void)
+{
+  uint64 seq = __atomic_add_fetch(&rng_seq, 1, __ATOMIC_RELAXED);
+  uint64 z = r_time() ^ (seq * 0x9e3779b97f4a7c15ULL);
+  z += 0x9e3779b97f4a7c15ULL;
+  z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+  z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+  return z ^ (z >> 31);
+}
+
+uint64 __stack_chk_guard = 0x7162534435261700ULL;
+
+void __attribute__((noreturn, no_stack_protector))
+__stack_chk_fail(void)
+{
+  panic("kernel stack smashing detected");
+}

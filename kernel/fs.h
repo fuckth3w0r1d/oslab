@@ -30,11 +30,16 @@ struct superblock {
 #define MAXSYMLINK 10   // 一次路径解析中最多跟随的符号链接数
 #define NLINK_MAX 32767 // nlink is a short; refuse links past its maximum
 
+#define MODE_W_OTHER 0x1
+#define MODE_EXEC    0x2
+
 // On-disk inode structure
 struct dinode {
   short type;                // File type
-  short major;               // Major device number (T_DEVICE only)
-  short minor;               // Minor device number (T_DEVICE only)
+  uchar major;               // Major device number (T_DEVICE only)
+  uchar minor;               // Minor device number (T_DEVICE only)
+  uchar uid;
+  uchar mode;
   short nlink;               // Number of links to inode in file system
   uint size;                 // Size of file (bytes)
   uint addrs[NDIRECT + 2];   // 直接块、一级间接块、二级间接块的地址

@@ -43,6 +43,8 @@ int supercfg(int);
 int kinfo(struct kinfo *);
 int setpriority(int);
 int getpriority(void);
+int getuid(void);
+int setuid(int);
 
 // ulib.c
 int stat(const char *, struct stat *);

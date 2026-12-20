@@ -119,6 +119,16 @@ sys_fstat(void)
   return filestat(f, st);
 }
 
+static int
+inode_can_write(struct inode *ip, struct proc *p)
+{
+  if (p->uid == 0)
+    return 1;
+  if (ip->mode & MODE_W_OTHER)
+    return 1;
+  return ip->uid == p->uid;
+}
+
 // Create the path new as a link to the same inode as old.
 uint64
 sys_link(void)
@@ -136,7 +146,7 @@ sys_link(void)
   }
 
   ilock(ip);
-  if (ip->type == T_DIR) {
+  if (ip->type == T_DIR || !inode_can_write(ip, myproc())) {
     iunlockput(ip);
     end_op();
     return -1;
@@ -158,7 +168,7 @@ sys_link(void)
   // dp may have been unlinked while we resolved it; linking into an
   // orphaned directory leaks ip (itrunc discards the record without
   // dropping ip->nlink).  create() has the same guard.
-  if (dp->nlink == 0) {
+  if (dp->nlink == 0 || !inode_can_write(dp, myproc())) {
     iunlockput(dp);
     goto bad;
   }
@@ -217,6 +227,9 @@ sys_unlink(void)
 
   ilock(dp);
 
+  if (!inode_can_write(dp, myproc()))
+    goto bad;
+
   // Cannot unlink "." or "..".
   if (namecmp(name, ".") == 0 || namecmp(name, "..") == 0)
     goto bad;
@@ -227,6 +240,16 @@ sys_unlink(void)
 
   if (ip->nlink < 1)
     panic("unlink: nlink < 1");
+  if (myproc()->uid != 0 && (dp->mode & MODE_W_OTHER) &&
+      ip->uid != myproc()->uid) {
+    iunlockput(ip);
+    goto bad;
+  }
+  if (myproc()->uid != 0 && ip->uid != myproc()->uid &&
+      !(ip->mode & MODE_W_OTHER)) {
+    iunlockput(ip);
+    goto bad;
+  }
   if (ip->type == T_DIR && !isdirempty(ip)) {
     iunlockput(ip);
     goto bad;
@@ -286,6 +309,11 @@ create_impl(char *path, short type, short major, short minor, const char *target
     return 0;
   }
 
+  if (!inode_can_write(dp, myproc())) {
+    iunlockput(dp);
+    return 0;
+  }
+
   if ((ip = ialloc(dp->dev, type)) == 0) {
     iunlockput(dp);
     return 0;
@@ -294,6 +322,8 @@ create_impl(char *path, short type, short major, short minor, const char *target
   ilock(ip);
   ip->major = major;
   ip->minor = minor;
+  ip->uid = myproc()->uid;
+  ip->mode = (type == T_DEVICE && major == CONSOLE) ? MODE_W_OTHER : 0;
   ip->nlink = 1;
   iupdate(ip);
 
@@ -378,7 +408,14 @@ sys_open(void)
     }
   }
 
-  if (ip->type == T_DEVICE && (ip->major < 0 || ip->major >= NDEV)) {
+  if ((omode & (O_WRONLY | O_RDWR | O_TRUNC)) &&
+      !inode_can_write(ip, myproc())) {
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
+
+  if (ip->type == T_DEVICE && ip->major >= NDEV) {
     iunlockput(ip);
     end_op();
     return -1;
@@ -457,6 +494,9 @@ sys_mknod(void)
   struct inode *ip;
   char path[MAXPATH];
   int major, minor;
+
+  if (myproc()->uid != 0)
+    return -1;
 
   begin_op();
   argint(1, &major);

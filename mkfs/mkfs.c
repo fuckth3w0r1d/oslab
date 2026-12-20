@@ -73,7 +73,7 @@ int
 main(int argc, char *argv[])
 {
   int i, cc, fd;
-  uint rootino, inum, off;
+  uint rootino, tmpino, inum, off;
   struct dirent de;
   char buf[BSIZE];
   struct dinode din;
@@ -166,8 +166,31 @@ main(int argc, char *argv[])
     close(fd);
   }
 
+  tmpino = ialloc(T_DIR);
+  rinode(tmpino, &din);
+  din.uid = 0;
+  din.mode = MODE_W_OTHER;
+  din.nlink = xshort(2);
+  winode(tmpino, &din);
+
+  bzero(&de, sizeof(de));
+  de.inum = xshort(tmpino);
+  strcpy(de.name, ".");
+  iappend(tmpino, &de, sizeof(de));
+
+  bzero(&de, sizeof(de));
+  de.inum = xshort(rootino);
+  strcpy(de.name, "..");
+  iappend(tmpino, &de, sizeof(de));
+
+  bzero(&de, sizeof(de));
+  de.inum = xshort(tmpino);
+  strcpy(de.name, "tmp");
+  iappend(rootino, &de, sizeof(de));
+
   // fix size of root inode dir
   rinode(rootino, &din);
+  din.nlink = xshort(xshort(din.nlink) + 1);
   off = xint(din.size);
   off = ((off / BSIZE) + 1) * BSIZE;
   din.size = xint(off);
@@ -231,6 +254,8 @@ ialloc(ushort type)
 
   bzero(&din, sizeof(din));
   din.type = xshort(type);
+  din.uid = 0;
+  din.mode = 0;
   din.nlink = xshort(1);
   din.size = xint(0);
   winode(inum, &din);

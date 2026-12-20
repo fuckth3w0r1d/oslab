@@ -53,6 +53,7 @@ CASES = [
     ], 60),
     ("primes", "primes", ["prime 37"], 60),
     ("pipe-stats", "echo hi | cat; stats", ["tot="], 60),
+    ("sectest", "sectest", ["sectest: ALL PASSED"], 90),
 ]
 
 

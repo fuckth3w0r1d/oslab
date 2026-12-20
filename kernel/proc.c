@@ -191,6 +191,8 @@ found:
   p->context.ra = (uint64)forkret;
   p->context.sp = p->kstack + PGSIZE;
 
+  p->uid = 0;
+  p->heap_start = 0;
   p->trace_mask = 0;
   p->sandbox_mask = 0;
   p->sandbox_path[0] = 0;
@@ -230,7 +232,9 @@ freeproc(struct proc *p)
     proc_freepagetable(p->pagetable, p->sz);
   p->pagetable = 0;
   p->sz = 0;
+  p->heap_start = 0;
   p->pid = 0;
+  p->uid = 0;
   p->name[0] = 0;
   p->chan = 0;
   p->killed = 0;
@@ -369,6 +373,8 @@ kfork(void)
     return -1;
   }
   np->sz = p->sz;
+  np->heap_start = p->heap_start;
+  np->uid = p->uid;
 
   // copy saved user registers.
   *(np->trapframe) = *(p->trapframe);
@@ -852,6 +858,10 @@ ksetpriority(int prio)
     return -1;
 
   acquire(&p->lock);
+  if (p->uid != 0 && prio < p->prio) {
+    release(&p->lock);
+    return -1;
+  }
   old = p->prio;
   p->prio = prio;
   p->remaining = quantum[prio];

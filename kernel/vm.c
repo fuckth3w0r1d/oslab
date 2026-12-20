@@ -733,6 +733,10 @@ vmfault(pagetable_t pagetable, uint64 psz, uint64 va, int read)
     return mem;
   }
 
+  struct proc *p = myproc();
+  if (p && p->pagetable == pagetable && va < p->heap_start)
+    return 0;
+
   mem = (uint64)kalloc();
   if (mem == 0)
     return 0;

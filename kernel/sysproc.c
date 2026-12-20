@@ -203,6 +203,8 @@ sys_pgpte(void)
   argaddr(0, &va);
   if (va >= MAXVA)
     return 0;
+  if (myproc()->uid != 0 && va >= UTOP)
+    return 0;
   pte = pgpte(myproc()->pagetable, va);
   return pte ? (uint64)*pte : 0;
 }
@@ -314,6 +316,8 @@ sys_supercfg(void)
 {
   int on;
 
+  if (myproc()->uid != 0)
+    return -1;
   argint(0, &on);
   return supercfg(on);
 }
@@ -356,4 +360,29 @@ uint64
 sys_getpriority(void)
 {
   return myproc()->prio;
+}
+
+uint64
+sys_getuid(void)
+{
+  return myproc()->uid;
+}
+
+uint64
+sys_setuid(void)
+{
+  int uid;
+  struct proc *p = myproc();
+
+  argint(0, &uid);
+  if (uid < 0 || uid > 255)
+    return -1;
+  acquire(&p->lock);
+  if (p->uid != 0) {
+    release(&p->lock);
+    return -1;
+  }
+  p->uid = uid;
+  release(&p->lock);
+  return 0;
 }

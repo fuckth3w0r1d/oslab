@@ -7,16 +7,29 @@
 #include "kernel/param.h"
 #include "user/user.h"
 
+uint64 __stack_chk_guard = 0x595a4b3c2d1e0f00ULL;
+
 //
 // wrapper so that it's OK if main() does not call exit().
 //
-void
+void __attribute__((no_stack_protector))
 start(int argc, char **argv)
 {
+  struct usyscall *u = (struct usyscall *)USYSCALL;
+  if (u->stack_guard != 0)
+    __stack_chk_guard = u->stack_guard;
   int r;
   extern int main(int argc, char **argv);
   r = main(argc, argv);
   exit(r);
+}
+
+void __attribute__((noreturn, no_stack_protector))
+__stack_chk_fail(void)
+{
+  static const char msg[] = "*** stack smashing detected ***: terminated\n";
+  write(2, msg, sizeof(msg) - 1);
+  exit(-1);
 }
 
 char *

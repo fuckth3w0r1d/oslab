@@ -22,8 +22,10 @@ struct inode {
   int valid;             // inode has been read from disk?
 
   short type; // copy of disk inode
-  short major;
-  short minor;
+  uchar major;
+  uchar minor;
+  uchar uid;
+  uchar mode;
   short nlink;
   uint size;
   uint addrs[NDIRECT + 2];

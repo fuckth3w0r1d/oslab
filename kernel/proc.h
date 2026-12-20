@@ -104,6 +104,7 @@ struct proc {
   int killed;           // If non-zero, have been killed
   int xstate;           // Exit status to be returned to parent's wait
   int pid;              // Process ID
+  uint uid;
 
   // wait_lock must be held when using this:
   struct proc *parent; // Parent process
@@ -111,6 +112,7 @@ struct proc {
   // these are private to the process, so p->lock need not be held.
   uint64 kstack;               // Virtual address of kernel stack
   uint64 sz;                   // Size of process memory (bytes)
+  uint64 heap_start;
   pagetable_t pagetable;       // User page table
   struct trapframe *trapframe; // data page for trampoline.S
   struct trapframe *saved_tf;  // sigalarm 触发前的现场

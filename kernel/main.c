@@ -5,12 +5,17 @@
 #include "defs.h"
 
 volatile static int started = 0;
+extern uint64 __stack_chk_guard;
 
 // start() jumps here in supervisor mode on all CPUs.
-void
+void __attribute__((no_stack_protector))
 main()
 {
   if (cpuid() == 0) {
+    uint64 guard = krand64() & ~0xffULL;
+    if (guard == 0)
+      guard = 0x7162534435261700ULL;
+    __stack_chk_guard = guard;
     consoleinit();
     statsinit();
     printkinit();

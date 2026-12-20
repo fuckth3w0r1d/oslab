@@ -28,8 +28,11 @@ int
 kexec(char *path, char **argv)
 {
   char *s, *last;
-  int i, off;
+  int i;
+  uint64 off;
   uint64 argc, sz = 0, sp, ustack[MAXARG], stackbase;
+  uint64 load_base = 0, dyn_off = 0, dyn_filesz = 0;
+  uint64 img_end, heap_start;
   struct elfhdr elf;
   struct inode *ip;
   struct proghdr ph;
@@ -52,33 +55,114 @@ kexec(char *path, char **argv)
   // Is this really an ELF file?
   if (elf.magic != ELF_MAGIC)
     goto bad;
+  if (elf.type != ELF_ET_EXEC && elf.type != ELF_ET_DYN)
+    goto bad;
 
   if ((pagetable = proc_pagetable(p)) == 0)
     goto bad;
+
+  if (elf.type == ELF_ET_DYN) {
+    load_base = ((krand64() & 0x3ffULL) + 1) * PGSIZE;
+    sz = load_base;
+  } else {
+    load_base = 0;
+    sz = 0;
+  }
 
   // Load program into memory.
   for (i = 0, off = elf.phoff; i < elf.phnum; i++, off += sizeof(ph)) {
     if (readi(ip, 0, (uint64)&ph, off, sizeof(ph)) != sizeof(ph))
       goto bad;
+    if (ph.type == ELF_PROG_DYNAMIC) {
+      dyn_off = ph.off;
+      dyn_filesz = ph.filesz;
+      continue;
+    }
     if (ph.type != ELF_PROG_LOAD)
       continue;
+    if ((ph.flags & ELF_PROG_FLAG_WRITE) && (ph.flags & ELF_PROG_FLAG_EXEC))
+      goto bad;
     if (ph.memsz < ph.filesz)
       goto bad;
-    if (ph.vaddr + ph.memsz < ph.vaddr)
+    uint64 va = load_base + ph.vaddr;
+    if (va < load_base)
       goto bad;
-    if (ph.vaddr % PGSIZE != 0)
+    if (va + ph.memsz < va)
+      goto bad;
+    if (va + ph.memsz >= UTOP)
+      goto bad;
+    if (va < sz)
+      goto bad;
+    if ((va % PGSIZE) != 0)
       goto bad;
     uint64 sz1;
-    if ((sz1 = uvmalloc(pagetable, sz, ph.vaddr + ph.memsz,
+    if ((sz1 = uvmalloc(pagetable, sz, va + ph.memsz,
                         flags2perm(ph.flags))) == 0)
       goto bad;
     sz = sz1;
-    if (loadseg(pagetable, ph.vaddr, ip, ph.off, ph.filesz) < 0)
+    if (loadseg(pagetable, va, ip, ph.off, ph.filesz) < 0)
       goto bad;
   }
+
+  if (load_base != 0 && dyn_filesz > 0) {
+    uint64 rela_va = 0, rela_sz = 0, rela_ent = 0;
+    int has_rela = 0;
+    struct elf64_dyn dyn;
+    for (uint64 doff = 0; doff + sizeof(dyn) <= dyn_filesz;
+         doff += sizeof(dyn)) {
+      if (readi(ip, 0, (uint64)&dyn, dyn_off + doff, sizeof(dyn)) !=
+          sizeof(dyn))
+        goto bad;
+      if (dyn.d_tag == DT_NULL)
+        break;
+      if (dyn.d_tag == DT_RELA) {
+        rela_va = dyn.d_val;
+        has_rela = 1;
+      } else if (dyn.d_tag == DT_RELASZ) {
+        rela_sz = dyn.d_val;
+      } else if (dyn.d_tag == DT_RELAENT) {
+        rela_ent = dyn.d_val;
+      }
+    }
+    if (rela_sz > 0) {
+      if (!has_rela || rela_ent != sizeof(struct elf64_rela))
+        goto bad;
+      if ((rela_sz % sizeof(struct elf64_rela)) != 0)
+        goto bad;
+      uint64 rela_addr = load_base + rela_va;
+      if (rela_addr < load_base || rela_addr + rela_sz < rela_addr ||
+          rela_addr + rela_sz > sz)
+        goto bad;
+      struct elf64_rela rela;
+      for (uint64 roff = 0; roff < rela_sz; roff += sizeof(rela)) {
+        if (copyin(pagetable, sz, (char *)&rela, rela_addr + roff,
+                   sizeof(rela)) < 0)
+          goto bad;
+        if (ELF64_R_TYPE(rela.r_info) != R_RISCV_RELATIVE)
+          goto bad;
+        uint64 target_va = load_base + rela.r_offset;
+        if (target_va < load_base || target_va + sizeof(uint64) < target_va ||
+            target_va + sizeof(uint64) > sz)
+          goto bad;
+        uint64 val = load_base + (uint64)rela.r_addend;
+        if (copyout(pagetable, sz, target_va, (char *)&val, sizeof(val)) < 0)
+          goto bad;
+      }
+    }
+  }
+
   iunlockput(ip);
   end_op();
   ip = 0;
+
+  img_end = sz;
+  uint64 entry = load_base + elf.entry;
+  if (entry < load_base || entry >= img_end)
+    goto bad;
+  pte_t *entry_pte = walk(pagetable, entry, 0);
+  if (entry_pte == 0 ||
+      (*entry_pte & (PTE_V | PTE_U | PTE_X)) != (PTE_V | PTE_U | PTE_X))
+    goto bad;
 
   p = myproc();
   uint64 oldsz = p->sz;
@@ -87,35 +171,62 @@ kexec(char *path, char **argv)
   // Make the first inaccessible as a stack guard.
   // Use the rest as the user stack.
   sz = PGROUNDUP(sz);
-  uint64 sz1;
-  if ((sz1 = uvmalloc(pagetable, sz, sz + (USERSTACK + 1) * PGSIZE, PTE_W)) ==
-      0)
-    goto bad;
-  sz = sz1;
-  uvmclear(pagetable, sz - (USERSTACK + 1) * PGSIZE);
-  sp = sz;
-  stackbase = sp - USERSTACK * PGSIZE;
+  uint64 guard_va, stack_top;
+  if (elf.type == ELF_ET_DYN) {
+    uint64 stack_gap = ((krand64() & 0x3fULL) + 1) * PGSIZE;
+    uint64 sp_off = (krand64() & 0x3fULL) * 16;
+    uint64 heap_gap = (krand64() & 0x3fULL) * PGSIZE;
+    guard_va = sz + stack_gap;
+    stack_top = guard_va + (USERSTACK + 1) * PGSIZE;
+    if (guard_va < sz || stack_top < guard_va ||
+        stack_top + heap_gap < stack_top || stack_top + heap_gap >= UTOP)
+      goto bad;
+    if (uvmalloc(pagetable, guard_va, stack_top, PTE_W) == 0)
+      goto bad;
+    sz = stack_top + heap_gap;
+    uvmclear(pagetable, guard_va);
+    sp = stack_top - sp_off;
+    stackbase = stack_top - USERSTACK * PGSIZE;
+    heap_start = stack_top;
+  } else {
+    guard_va = sz;
+    stack_top = guard_va + (USERSTACK + 1) * PGSIZE;
+    if (stack_top < guard_va || stack_top >= UTOP)
+      goto bad;
+    if (uvmalloc(pagetable, guard_va, stack_top, PTE_W) == 0)
+      goto bad;
+    sz = stack_top;
+    uvmclear(pagetable, guard_va);
+    sp = stack_top;
+    stackbase = stack_top - USERSTACK * PGSIZE;
+    heap_start = stack_top;
+  }
 
   // Copy argument strings into new stack, remember their
   // addresses in ustack[].
   for (argc = 0; argv[argc]; argc++) {
-    sp -= strlen(argv[argc]) + 1;
+    uint64 len = strlen(argv[argc]) + 1;
+    if (sp < stackbase || sp - stackbase < len)
+      goto bad;
+    sp -= len;
     sp -= sp % 16; // riscv sp must be 16-byte aligned
     if (sp < stackbase)
       goto bad;
-    if (copyout(pagetable, sz, sp, argv[argc], strlen(argv[argc]) + 1) < 0)
+    if (copyout(pagetable, sz, sp, argv[argc], len) < 0)
       goto bad;
     ustack[argc] = sp;
   }
   ustack[argc] = 0;
 
   // push a copy of ustack[], the array of argv[] pointers.
-  sp -= (argc + 1) * sizeof(uint64);
+  uint64 ustack_bytes = (argc + 1) * sizeof(uint64);
+  if (sp < stackbase || sp - stackbase < ustack_bytes)
+    goto bad;
+  sp -= ustack_bytes;
   sp -= sp % 16;
   if (sp < stackbase)
     goto bad;
-  if (copyout(pagetable, sz, sp, (char *)ustack, (argc + 1) * sizeof(uint64)) <
-      0)
+  if (copyout(pagetable, sz, sp, (char *)ustack, ustack_bytes) < 0)
     goto bad;
 
   // a0 and a1 contain arguments to user main(argc, argv)
@@ -129,12 +240,18 @@ kexec(char *path, char **argv)
       last = s + 1;
   safestrcpy(p->name, last, sizeof(p->name));
 
+  uint64 guard = krand64() & ~0xffULL;
+  if (guard == 0)
+    guard = 0x595a4b3c2d1e0f00ULL;
+
   // Commit to the user image.
   oldpagetable = p->pagetable;
   p->pagetable = pagetable;
   p->sz = sz;
-  p->trapframe->epc = elf.entry; // initial program counter = ulib.c:start()
-  p->trapframe->sp = sp;         // initial stack pointer
+  p->heap_start = heap_start;
+  p->usyscall->stack_guard = guard;
+  p->trapframe->epc = entry; // initial program counter = ulib.c:start()
+  p->trapframe->sp = sp;     // initial stack pointer
   p->alarm_ticks = 0;
   p->alarm_handler = 0;
   p->alarm_passed = 0;

@@ -39,3 +39,5 @@
 #define SYS_kinfo      43
 #define SYS_setpriority 44
 #define SYS_getpriority 45
+#define SYS_getuid      46
+#define SYS_setuid      47

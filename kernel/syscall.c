@@ -123,6 +123,16 @@ extern uint64 sys_supercfg(void);
 extern uint64 sys_kinfo(void);
 extern uint64 sys_setpriority(void);
 extern uint64 sys_getpriority(void);
+extern uint64 sys_getuid(void);
+extern uint64 sys_setuid(void);
+
+static uint64
+sys_rwlktest_priv(void)
+{
+  if (myproc()->uid != 0)
+    return -1;
+  return sys_rwlktest();
+}
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -157,7 +167,7 @@ static uint64 (*syscalls[])(void) = {
   [SYS_symlink]   = sys_symlink,
   [SYS_pgpte]     = sys_pgpte,
   [SYS_vmprint]   = sys_vmprint,
-  [SYS_rwlktest]  = sys_rwlktest,
+  [SYS_rwlktest]  = sys_rwlktest_priv,
   [SYS_pgaccess]  = sys_pgaccess,
   [SYS_ksupernpte] = sys_ksupernpte,
   [SYS_sysinfo]   = sys_sysinfo,
@@ -166,6 +176,8 @@ static uint64 (*syscalls[])(void) = {
   [SYS_kinfo]     = sys_kinfo,
   [SYS_setpriority] = sys_setpriority,
   [SYS_getpriority] = sys_getpriority,
+  [SYS_getuid]    = sys_getuid,
+  [SYS_setuid]    = sys_setuid,
   // clang-format on
 };
 
@@ -210,6 +222,8 @@ static const char *syscall_names[] = {
   [SYS_kinfo]     = "kinfo",
   [SYS_setpriority] = "setpriority",
   [SYS_getpriority] = "getpriority",
+  [SYS_getuid]    = "getuid",
+  [SYS_setuid]    = "setuid",
   // clang-format on
 };
 

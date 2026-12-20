@@ -148,12 +148,11 @@ pgaccess_test()
   if (pgaccess(buf, 4096, end) >= 0)
     err("pgaccess succeeded");
 
-  // test accessing first text page
-  if (pgaccess((char *) 4096, 1, bits) < 0)
+  char *textpg = (char *)PGROUNDDOWN((uint64)pgaccess_test);
+  if (pgaccess(textpg, 1, bits) < 0)
     err("pgaccess failed");
 
-  // test accessing a unreasonable number of pages
-  if (pgaccess((char *) 4096, 10000000, bits) >= 0)
+  if (pgaccess(textpg, 10000000, bits) >= 0)
     err("pgaccess failed");
 
   free(buf);
