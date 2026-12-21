@@ -3,18 +3,28 @@
 
 static uint64 global_marker = 0x1122334455667788ULL;
 
-static void __attribute__((noinline))
-write_beyond_buffer(volatile char *dst, int count)
+static void __attribute__((noinline, used))
+backdoor(void)
 {
-  for (int i = 0; i < count; i++)
-    dst[i] = 0x41;
+  printf("pwned!\n");
+  exit(0);
+}
+
+static void __attribute__((noinline))
+write_beyond_buffer(volatile uint64 *dst, int ra_index, uint64 ret_addr)
+{
+  for (int i = 0; i < ra_index; i++)
+    dst[i] = 0x4141414141414141ULL;
+  dst[ra_index] = ret_addr;
 }
 
 static int __attribute__((noinline))
 test_stack_guard(void)
 {
-  volatile char buf[32];
-  write_beyond_buffer(buf, 40);
+  volatile uint64 buf[4];
+  uint64 ra_addr = (uint64)__builtin_frame_address(0) - 8;
+  int ra_index = (int)((ra_addr - (uint64)buf) / sizeof(uint64));
+  write_beyond_buffer(buf, ra_index, (uint64)backdoor);
   return (int)buf[0];
 }
 
@@ -32,6 +42,6 @@ main(int argc, char *argv[])
   }
 
   test_stack_guard();
-  printf("roppoc: returned without canary check\n");
+  printf("roppoc: normal return\n");
   exit(0);
 }

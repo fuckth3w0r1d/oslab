@@ -181,14 +181,14 @@ test_canary(void)
 
   int vuln_ok = 0;
   if (run_capture("roppoc_vuln", 0, out, sizeof(out), &st) > 0 &&
-      st == 0 && contains(out, "returned without canary check")) {
+      st == 0 && contains(out, "pwned!")) {
     vuln_ok = 1;
   }
 
   int safe_ok = 0;
   if (run_capture("roppoc_safe", 0, out, sizeof(out), &st) > 0 &&
       st != 0 && contains(out, "stack smashing detected") &&
-      !contains(out, "returned without canary check")) {
+      !contains(out, "pwned!")) {
     safe_ok = 1;
   }
 
