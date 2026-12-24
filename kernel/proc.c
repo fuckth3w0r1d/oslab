@@ -331,6 +331,9 @@ kexit(int status)
     panic("init exiting");
 
   // Close all open files.
+#ifdef LAB_NET
+  tcp_exit(p->pid);
+#endif
   for (int fd = 0; fd < NOFILE; fd++) {
     if (p->ofile[fd]) {
       struct file *f = p->ofile[fd];
@@ -569,6 +572,20 @@ sleep(void)
     p->state = SLEEPING;
     sched();
   }
+  release(&p->lock);
+}
+
+// A kill between checking the queue and sched must not strand recv.
+void
+net_sleep_interruptible(void)
+{
+  struct proc *p = myproc();
+  acquire(&p->lock);
+  if (p->chan && !p->killed) {
+    p->state = SLEEPING;
+    sched();
+  }
+  p->chan = 0;
   release(&p->lock);
 }
 

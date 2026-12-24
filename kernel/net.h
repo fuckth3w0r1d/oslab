@@ -51,7 +51,7 @@ struct ip {
   uint8  ip_p;   // protocol
   uint16 ip_sum; // checksum, covers just IP header
   uint32 ip_src, ip_dst;
-};
+} __attribute__((packed));
 
 #define IPPROTO_ICMP 1  // Control message protocol
 #define IPPROTO_TCP  6  // Transmission control protocol

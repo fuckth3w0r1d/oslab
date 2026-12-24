@@ -15,15 +15,31 @@
 static uint8 local_mac[ETHADDR_LEN] = { 0x52, 0x54, 0x00, 0x12, 0x34, 0x56 };
 static uint32 local_ip = MAKE_IP_ADDR(10, 0, 2, 15);
 
-// qemu host's ethernet address.
-static uint8 host_mac[ETHADDR_LEN] = { 0x52, 0x55, 0x0a, 0x00, 0x02, 0x02 };
+#include "rustnet.h"
+#include "udp_recv.inc"
+#include "neighbor.inc"
+#include "tcp.inc"
 
-static struct spinlock netlock;
+void
+net_rust_panic(void)
+{
+  panic("rustnet panic");
+}
+
+uint
+net_rust_probe_mark(uint n)
+{
+  printk("rustnet c callback: %d\n", n);
+  return n;
+}
 
 void
 netinit(void)
 {
-  initlock(&netlock, "netlock");
+  udp_queue_init();
+  initlock(&tcplock, "tcp");
+  initlock(&neighbors, "neighbors");
+  printk("rustnet probe: %d\n", rustnet_probe(41));
 }
 
 
@@ -35,11 +51,9 @@ netinit(void)
 uint64
 sys_bind(void)
 {
-  //
-  // Your code here.
-  //
-
-  return -1;
+  int port;
+  argint(0, &port);
+  return udp_queue_bind(port);
 }
 
 //
@@ -50,11 +64,9 @@ sys_bind(void)
 uint64
 sys_unbind(void)
 {
-  //
-  // Your code here.
-  //
-
-  return 0;
+  int port;
+  argint(0, &port);
+  return udp_queue_unbind(port);
 }
 
 //
@@ -75,48 +87,16 @@ sys_unbind(void)
 uint64
 sys_recv(void)
 {
-  //
-  // Your code here.
-  //
-  return -1;
+  int port, cap;
+  uint64 src, sport, buf;
+  argint(0, &port);
+  argaddr(1, &src);
+  argaddr(2, &sport);
+  argaddr(3, &buf);
+  argint(4, &cap);
+  return udp_queue_recv(port, src, sport, buf, cap);
 }
 
-// This code is lifted from FreeBSD's ping.c, and is copyright by the Regents
-// of the University of California.
-static unsigned short
-in_cksum(const unsigned char *addr, int len)
-{
-  int nleft = len;
-  const unsigned short *w = (const unsigned short *)addr;
-  unsigned int sum = 0;
-  unsigned short answer = 0;
-
-  /*
-   * Our algorithm is simple, using a 32 bit accumulator (sum), we add
-   * sequential 16 bit words to it, and at the end, fold back all the
-   * carry bits from the top 16 bits into the lower 16 bits.
-   */
-  while (nleft > 1)  {
-    sum += *w++;
-    nleft -= 2;
-  }
-
-  /* mop up an odd byte, if necessary */
-  if (nleft == 1) {
-    *(unsigned char *)(&answer) = *(const unsigned char *)w;
-    sum += answer;
-  }
-
-  /* add back carry outs from top 16 bits to low 16 bits */
-  sum = (sum & 0xffff) + (sum >> 16);
-  sum += (sum >> 16);
-  /* guaranteed now that the lower 16 bits of sum are correct */
-
-  answer = ~sum; /* truncate to 16 bits */
-  return answer;
-}
-
-//
 // send(int sport, int dst, int dport, char *buf, int len)
 //
 uint64
@@ -135,6 +115,8 @@ sys_send(void)
   argaddr(3, &bufaddr);
   argint(4, &len);
 
+  if (len < 0 || len > 1472 || (uint)sport > 65535 || (uint)dport > 65535)
+    return -1;
   int total = len + sizeof(struct eth) + sizeof(struct ip) + sizeof(struct udp);
   if(total > PGSIZE)
     return -1;
@@ -147,7 +129,10 @@ sys_send(void)
   memset(buf, 0, PGSIZE);
 
   struct eth *eth = (struct eth *) buf;
-  memmove(eth->dhost, host_mac, ETHADDR_LEN);
+  if (resolve(dst, eth->dhost) < 0) {
+    kfree(buf);
+    return -1;
+  }
   memmove(eth->shost, local_mac, ETHADDR_LEN);
   eth->type = htons(ETHTYPE_IP);
 
@@ -161,7 +146,7 @@ sys_send(void)
   ip->ip_p = IPPROTO_UDP;
   ip->ip_src = htonl(local_ip);
   ip->ip_dst = htonl(dst);
-  ip->ip_sum = in_cksum((unsigned char *)ip, sizeof(*ip));
+  ip->ip_sum = htons(rustnet_checksum((uchar *)ip, sizeof(*ip)));
 
   struct udp *udp = (struct udp *)(ip + 1);
   udp->sport = htons(sport);
@@ -175,93 +160,77 @@ sys_send(void)
     return -1;
   }
 
-  tulip_xmit(buf, total);
-
-  return 0;
+  udp->sum = htons(rustnet_udp_sum((uchar *)buf, total));
+  return tulip_xmit(buf, total);
 }
 
-void
-ip_rx(char *buf, int len)
-{
-  // don't delete this printk; make grade depends on it.
-  static int seen_ip = 0;
-  if(seen_ip == 0)
-    printk("ip_rx: received an IP packet\n");
-  seen_ip = 1;
-
-  printk("."); // help Tulip receive debugging; delete if you want to.
-
-  //
-  // Your code here.
-  //
-  
-}
-
-//
-// send an ARP reply packet to tell qemu to map
-// xv6's ip address to its ethernet address.
-// this is the bare minimum needed to persuade
-// qemu to send IP packets to xv6; the real ARP
-// protocol is more complex.
-//
-void
-arp_rx(char *inbuf)
-{
-  static int seen_arp = 0;
-
-  if(seen_arp){
-    kfree(inbuf);
-    return;
-  }
-  printk("arp_rx: received an ARP packet\n");
-  seen_arp = 1;
-
-  struct eth *ineth = (struct eth *) inbuf;
-  struct arp *inarp = (struct arp *) (ineth + 1);
-
-  char *buf = kalloc();
-  if(buf == 0)
-    panic("send_arp_reply");
-  
-  struct eth *eth = (struct eth *) buf;
-  memmove(eth->dhost, ineth->shost, ETHADDR_LEN); // ethernet destination = query source
-  memmove(eth->shost, local_mac, ETHADDR_LEN); // ethernet source = xv6's ethernet address
-  eth->type = htons(ETHTYPE_ARP);
-
-  struct arp *arp = (struct arp *)(eth + 1);
-  arp->hrd = htons(ARP_HRD_ETHER);
-  arp->pro = htons(ETHTYPE_IP);
-  arp->hln = ETHADDR_LEN;
-  arp->pln = sizeof(uint32);
-  arp->op = htons(ARP_OP_REPLY);
-
-  memmove(arp->sha, local_mac, ETHADDR_LEN);
-  arp->sip = htonl(local_ip);
-  memmove(arp->tha, ineth->shost, ETHADDR_LEN);
-  arp->tip = inarp->sip;
-
-  tulip_xmit(buf, sizeof(*eth) + sizeof(*arp));
-
-  kfree(inbuf);
-}
-
-//
-// the tulip driver should call net_rx() for each
-// packet received. net_rx() always calls kfree(buf).
-//
+// One exit owns the original DMA page. Helpers borrow it during this call.
 void
 net_rx(char *buf, int len)
 {
-  struct eth *eth = (struct eth *) buf;
-
-  if(len >= sizeof(struct eth) + sizeof(struct arp) &&
-     ntohs(eth->type) == ETHTYPE_ARP){
-    arp_rx(buf);
-  } else if(len >= sizeof(struct eth) + sizeof(struct ip) &&
-     ntohs(eth->type) == ETHTYPE_IP){
-    ip_rx(buf, len);
-  } else {
-    printk("net_rx: unknown ether type %x\n", ntohs(eth->type));
-    kfree(buf);
+  struct eth *e = (struct eth *)buf;
+  if (len >= 14 && (!memcmp(e->dhost, local_mac, 6) ||
+      !memcmp(e->dhost, "\xff\xff\xff\xff\xff\xff", 6))) {
+    if (ntohs(e->type) == ETHTYPE_ARP) {
+      arp_input((uchar *)buf, len);
+    } else if (ntohs(e->type) == ETHTYPE_IP && len >= 34 &&
+               !memcmp(e->dhost, local_mac, 6)) {
+      static int first = 1;
+      if (first) {
+        printk("ip_rx: received an IP packet\n");
+        first = 0;
+      }
+      uint dst;
+      memmove(&dst, buf + 30, sizeof(dst));
+      if (ntohl(dst) == local_ip) {
+        if (buf[23] == IPPROTO_UDP)
+          udp_queue_input(buf, len);
+        else if (buf[23] == IPPROTO_ICMP)
+          icmp_input((uchar *)buf, len);
+        else if (buf[23] == IPPROTO_TCP)
+          tcp_input((uchar *)buf, len);
+      }
+    }
   }
+  kfree(buf);
+}
+
+uint64
+sys_netctl(void)
+{
+  int op, addr, seq;
+  argint(0, &op);
+  argint(1, &addr);
+  argint(2, &seq);
+  if (op == 1)
+    return ping_once(addr, seq);
+  if (op == 2) {
+    uint now = net_ticks();
+    acquire(&neighbors);
+    find_neighbor(local_ip, now); // expire stale entries
+    printk("arp hits=%d misses=%d evictions=%d ttl=%d ticks\n", hits, misses, evictions, ARP_AGE);
+    for (int i = 0; i < ARP_SLOTS; i++) {
+      struct neighbor *n = cache + i;
+      if (!n->ip) continue;
+      uchar *m = n->mac;
+      printk("%d.%d.%d.%d  %x:%x:%x:%x:%x:%x  age=%d\n",
+             n->ip >> 24, (n->ip >> 16) & 255, (n->ip >> 8) & 255, n->ip & 255,
+             m[0],m[1],m[2],m[3],m[4],m[5],now - n->learned);
+    }
+    release(&neighbors);
+  } else if (op == 3) {
+    tulip_stats();
+    tcp_stats();
+    acquire(&udp_queue_lock);
+    printk("udp queued=%d full=%d unbound=%d invalid=%d\n",
+           udp_pages, udp_full, udp_unbound, udp_bad);
+    for (int i = 0; i < UDP_QUEUE_PORTS; i++)
+      if (udp_ports[i].used)
+        printk("udp port=%d queue=%d\n", udp_ports[i].port, udp_ports[i].count);
+    release(&udp_queue_lock);
+  } else if (op == 4) {
+    tulip_stats();
+    printk("tulip0 10.0.2.15/24 mac 52:54:00:12:34:56 via 10.0.2.2\n");
+  } else return -1;
+  return 0;
 }

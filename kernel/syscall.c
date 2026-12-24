@@ -112,6 +112,15 @@ extern uint64 sys_bind(void);
 extern uint64 sys_unbind(void);
 extern uint64 sys_send(void);
 extern uint64 sys_recv(void);
+extern uint64 sys_netctl(void);
+extern uint64 sys_tcp_socket(void);
+extern uint64 sys_tcp_bind(void);
+extern uint64 sys_tcp_listen(void);
+extern uint64 sys_tcp_accept(void);
+extern uint64 sys_tcp_connect(void);
+extern uint64 sys_tcp_send(void);
+extern uint64 sys_tcp_recv(void);
+extern uint64 sys_tcp_close(void);
 #endif
 #ifdef LAB_PGTBL
 extern uint64 sys_pgpte(void);
@@ -154,6 +163,15 @@ static uint64 (*syscalls[])(void) = {
   [SYS_unbind] = sys_unbind,
   [SYS_send] = sys_send,
   [SYS_recv] = sys_recv,
+  [SYS_netctl] = sys_netctl,
+  [SYS_tcp_socket] = sys_tcp_socket,
+  [SYS_tcp_bind] = sys_tcp_bind,
+  [SYS_tcp_listen] = sys_tcp_listen,
+  [SYS_tcp_accept] = sys_tcp_accept,
+  [SYS_tcp_connect] = sys_tcp_connect,
+  [SYS_tcp_send] = sys_tcp_send,
+  [SYS_tcp_recv] = sys_tcp_recv,
+  [SYS_tcp_close] = sys_tcp_close,
 #endif
 #ifdef LAB_PGTBL
   [SYS_pgpte] = sys_pgpte,

@@ -40,3 +40,12 @@
 #define SYS_cpupin    37
 #define SYS_pgaccess  38
 #define SYS_ksupernpte  39
+#define SYS_netctl 40
+#define SYS_tcp_socket 41
+#define SYS_tcp_bind 42
+#define SYS_tcp_listen 43
+#define SYS_tcp_accept 44
+#define SYS_tcp_connect 45
+#define SYS_tcp_send 46
+#define SYS_tcp_recv 47
+#define SYS_tcp_close 48

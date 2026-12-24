@@ -140,11 +140,26 @@ endif
 
 LDFLAGS = -z max-page-size=4096
 
-$K/kernel: $(OBJS) $(OBJS_KCSAN) $K/kernel.ld
-	$(LD) $(LDFLAGS) -T $K/kernel.ld -o $K/kernel $(OBJS) $(OBJS_KCSAN)
+ifeq ($(LAB),net)
+RUST_TARGET = riscv64gc-unknown-none-elf
+RUST_DIR = kernel/rustnet
+RUST_LIB = $(RUST_DIR)/target/$(RUST_TARGET)/release/librustnet.a
+NET_SYSROOT ?= $(HOME)/lab11-save/tool/sysroot
+ifneq ($(wildcard $(NET_SYSROOT)/lib/rustlib/$(RUST_TARGET)/lib/libcore*.rlib),)
+NET_FLAGS = --sysroot=$(NET_SYSROOT)
+endif
+endif
+
+$K/kernel: $(OBJS) $(OBJS_KCSAN) $K/kernel.ld $(RUST_LIB)
+	$(LD) $(LDFLAGS) --gc-sections -T $K/kernel.ld -o $K/kernel $(OBJS) $(OBJS_KCSAN) $(RUST_LIB)
 	$(OBJDUMP) -S $K/kernel > $K/kernel.asm
 	$(OBJDUMP) -t $K/kernel | sed '1,/SYMBOL TABLE/d; s/ .* / /; /^$$/d' > $K/kernel.sym
 $(OBJS): EXTRAFLAG := $(KCSANFLAG)
+
+ifeq ($(LAB),net)
+$(RUST_LIB): $(RUST_DIR)/Cargo.toml $(wildcard $(RUST_DIR)/src/*.rs) Makefile
+	RUSTFLAGS="$(NET_FLAGS)" cargo build --offline --manifest-path $(RUST_DIR)/Cargo.toml --target $(RUST_TARGET) --release
+endif
 
 $K/%.o: $K/%.c conf/lab.mk
 	$(CC) $(CFLAGS) $(EXTRAFLAG) -c -o $@ $<
@@ -277,7 +292,9 @@ endif
 
 ifeq ($(LAB),net)
 UPROGS += \
-	$U/_nettest
+	$U/_nettest \
+	$U/_udpecho $U/_ping $U/_arp $U/_netstat $U/_ifconfig $U/_netverify \
+	$U/_tcpecho $U/_tcpclient $U/_httpd $U/_udpclient $U/_tcptest
 endif
 
 UEXTRA=
@@ -299,6 +316,7 @@ newfs.img:
 -include kernel/*.d user/*.d
 
 clean:
+	$(if $(RUST_LIB),cargo clean --manifest-path $(RUST_DIR)/Cargo.toml)
 	rm -rf *.tex *.dvi *.idx *.aux *.log *.ind *.ilg *.dSYM *.zip *.pcap \
 	*/*.o */*.d */*.asm */*.sym \
 	$K/kernel fs.img \
@@ -331,7 +349,7 @@ QEMUOPTS += -drive file=fs.img,if=none,format=raw,id=x0
 QEMUOPTS += -device virtio-blk-device,drive=x0,bus=virtio-mmio-bus.0
 
 ifeq ($(LAB),net)
-QEMUOPTS += -netdev user,id=net0,hostfwd=udp::$(FWDPORT1)-:2000,hostfwd=udp::$(FWDPORT2)-:2001 -object filter-dump,id=net0,netdev=net0,file=packets.pcap
+QEMUOPTS += -netdev user,id=net0,hostfwd=udp::$(FWDPORT1)-:2000,hostfwd=udp::$(FWDPORT2)-:2001,hostfwd=udp:127.0.0.1:12000-:2000,hostfwd=tcp:127.0.0.1:18080-10.0.2.15:8080,hostfwd=tcp:127.0.0.1:19000-10.0.2.15:9000 -object filter-dump,id=net0,netdev=net0,file=packets.pcap
 QEMUOPTS += -device tulip,netdev=net0,bus=pcie.0
 endif
 

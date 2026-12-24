@@ -103,6 +103,7 @@ void            scheduler(void) __attribute__((noreturn));
 void            sched(void);
 void            sleep_prepare(void*);
 void            sleep(void);
+void            net_sleep_interruptible(void);
 void            userinit(void);
 int             kwait(uint64);
 void            wakeup(void*);
@@ -236,10 +237,14 @@ void            pci_init();
 
 // tulip.c
 void            tulip_init(volatile uint64 *);
-void            tulip_xmit(char *, int);
+int             tulip_xmit(char *, int);
+void            tulip_stats(void);
+void            tulip_intr(void);
 
 // net.c
 void            netinit(void);
+void            tcp_tick(void);
+void            tcp_exit(int);
 void            net_rx(char *buf, int len);
 
 #endif

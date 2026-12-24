@@ -33,6 +33,15 @@ int sync(void);
 #ifdef LAB_NET
 int bind(uint16);
 int unbind(uint16);
+int netctl(int, uint, int);
+int tcp_socket(void);
+int tcp_bind(int, uint16);
+int tcp_listen(int);
+int tcp_accept(int);
+int tcp_connect(int, uint32, uint16);
+int tcp_send(int, const char *, int);
+int tcp_recv(int, char *, int);
+int tcp_close(int);
 int send(uint16, uint32, uint16, char *, uint32);
 int recv(uint16, uint32 *, uint16 *, char *, uint32);
 #endif

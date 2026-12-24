@@ -32,8 +32,8 @@ main()
     fileinit();         // file table
     virtio_disk_init(); // emulated hard disk
 #ifdef LAB_NET
-    pci_init();
     netinit();
+    pci_init();
 #endif
     userinit(); // first user process
 #ifdef KCSAN

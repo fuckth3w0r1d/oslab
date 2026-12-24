@@ -172,6 +172,10 @@ clockintr()
     ticks++;
     wakeup(&ticks);
     release(&tickslock);
+#ifdef LAB_NET
+    tulip_intr();
+    tcp_tick();
+#endif
   }
 
   // ask for the next timer interrupt. this also clears
@@ -200,8 +204,9 @@ devintr()
       uartintr();
     } else if (irq == VIRTIO0_IRQ) {
       virtio_disk_intr();
-    }
-    else if (irq) {
+    } else if (irq == TULIP_IRQ) {
+      tulip_intr();
+    } else if (irq) {
       printk("unexpected interrupt irq=%d\n", irq);
     }
 

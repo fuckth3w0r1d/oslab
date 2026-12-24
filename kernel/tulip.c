@@ -12,7 +12,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
-
+#include "tulip_driver.inc"
 
 //
 // called by pci_init().
@@ -22,8 +22,7 @@
 void
 tulip_init(volatile uint64 *csrs)
 {
-  // Your code here.
-  
+  tulip_dma_init(csrs);
 }
 
 
@@ -32,10 +31,26 @@ tulip_init(volatile uint64 *csrs)
 // tulip_xmit() should ask the tulip NIC to transmit the packet.
 // the tulip driver should kfree(buf) when it's done.
 //
-void
+int
 tulip_xmit(char *buf, int len)
 {
-  // Your code here.
-  
+  int rc = tulip_dma_xmit(buf, len);
+  if (rc < 0)
+    kfree(buf);
+  return rc;
 }
 
+void
+tulip_stats(void)
+{
+  acquire(&tulip_dma_lock);
+  printk("tulip tx=%d done=%d full=%d rx=%d drop=%d rxpages=%d\n",
+         tx_count, tx_done, tx_full, rx_count, rx_drop, TULIP_DMA_RING);
+  release(&tulip_dma_lock);
+}
+
+void
+tulip_intr(void)
+{
+  tulip_dma_intr();
+}
