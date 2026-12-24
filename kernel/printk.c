@@ -167,23 +167,113 @@ panic(char *s)
     ;
 }
 
+static struct {
+  struct spinlock lock;
+  uint32 key[8];
+  uint32 ctr;
+  uint64 buf[4];
+  int idx;
+  int seeded;
+} rng;
+
+static uint64 rng_entropy;
+
+static inline uint32
+rotl32(uint32 v, int n)
+{
+  return (v << n) | (v >> (32 - n));
+}
+
+#define QR(a, b, c, d)                                                         \
+  do {                                                                         \
+    a += b; d ^= a; d = rotl32(d, 16);                                         \
+    c += d; b ^= c; b = rotl32(b, 12);                                         \
+    a += b; d ^= a; d = rotl32(d, 8);                                          \
+    c += d; b ^= c; b = rotl32(b, 7);                                          \
+  } while (0)
+
+static void
+chacha20_block(uint32 out[16], const uint32 key[8], uint32 ctr, uint32 n0,
+               uint32 n1, uint32 n2)
+{
+  uint32 s[16] = {
+    0x61707865, 0x3320646e, 0x79622d32, 0x6b206574,
+    key[0],     key[1],     key[2],     key[3],
+    key[4],     key[5],     key[6],     key[7],
+    ctr,        n0,         n1,         n2,
+  };
+  uint32 x[16];
+  for (int i = 0; i < 16; i++)
+    x[i] = s[i];
+  for (int i = 0; i < 10; i++) {
+    QR(x[0], x[4], x[8],  x[12]);
+    QR(x[1], x[5], x[9],  x[13]);
+    QR(x[2], x[6], x[10], x[14]);
+    QR(x[3], x[7], x[11], x[15]);
+    QR(x[0], x[5], x[10], x[15]);
+    QR(x[1], x[6], x[11], x[12]);
+    QR(x[2], x[7], x[8],  x[13]);
+    QR(x[3], x[4], x[9],  x[14]);
+  }
+  for (int i = 0; i < 16; i++)
+    out[i] = x[i] + s[i];
+}
+
+#undef QR
+
 void
 printkinit(void)
 {
   initlock(&pr.lock, "pr");
+  initlock(&rng.lock, "rng");
 }
 
-static uint64 rng_seq = 0;
+void
+krand_mix(uint64 x)
+{
+  uint64 mix = x ^ (r_time() * 0x9e3779b97f4a7c15ULL);
+  __atomic_fetch_xor(&rng_entropy, mix, __ATOMIC_RELAXED);
+  __atomic_fetch_add(&rng_entropy, (mix << 17) | (mix >> 47), __ATOMIC_RELAXED);
+}
 
 uint64
 krand64(void)
 {
-  uint64 seq = __atomic_add_fetch(&rng_seq, 1, __ATOMIC_RELAXED);
-  uint64 z = r_time() ^ (seq * 0x9e3779b97f4a7c15ULL);
-  z += 0x9e3779b97f4a7c15ULL;
-  z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
-  z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
-  return z ^ (z >> 31);
+  acquire(&rng.lock);
+  uint64 ent = __atomic_exchange_n(&rng_entropy, 0, __ATOMIC_ACQ_REL);
+  if (!rng.seeded || ent != 0 || rng.idx >= 4) {
+    uint64 t = r_time();
+    if (!rng.seeded) {
+      rng.key[0] = (uint32)t ^ 0x243f6a88U;
+      rng.key[1] = (uint32)(t >> 32) ^ 0x85a308d3U;
+      rng.key[2] = (uint32)ent ^ 0x13198a2eU;
+      rng.key[3] = (uint32)(ent >> 32) ^ 0x03707344U;
+      rng.key[4] = (uint32)(uint64)&rng ^ 0xa4093822U;
+      rng.key[5] = (uint32)((uint64)&rng >> 32) ^ 0x299f31d0U;
+      rng.key[6] = (uint32)cpuid() ^ 0x082efa98U;
+      rng.key[7] = (uint32)(t >> 7) ^ 0xec4e6c89U;
+      rng.seeded = 1;
+    } else if (ent != 0) {
+      rng.key[0] ^= (uint32)ent;
+      rng.key[1] ^= (uint32)(ent >> 32);
+      rng.key[2] ^= (uint32)t;
+      rng.key[3] ^= (uint32)(t >> 32);
+    }
+    uint32 blk[16];
+    chacha20_block(blk, rng.key, ++rng.ctr, (uint32)t, (uint32)(t >> 32),
+                   (uint32)ent);
+    for (int i = 0; i < 8; i++)
+      rng.key[i] = blk[i];
+    for (int i = 0; i < 4; i++)
+      rng.buf[i] = ((uint64)blk[8 + 2 * i]) |
+                   ((uint64)blk[9 + 2 * i] << 32);
+    memset(blk, 0, sizeof(blk));
+    rng.idx = 0;
+  }
+  uint64 r = rng.buf[rng.idx];
+  rng.buf[rng.idx++] = 0;
+  release(&rng.lock);
+  return r;
 }
 
 uint64 __stack_chk_guard = 0x7162534435261700ULL;

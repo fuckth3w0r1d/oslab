@@ -92,6 +92,7 @@ void            panic(char*) __attribute__((noreturn));
 void            printkinit(void);
 void            backtrace(void);
 uint64          krand64(void);
+void            krand_mix(uint64);
 
 // proc.c
 int             cpuid(void);

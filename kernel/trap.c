@@ -184,6 +184,7 @@ clockintr()
   sched_tick();
 
   if (cpuid() == 0) {
+    krand_mix((uint64)ticks ^ r_sepc());
     write_acquire(&tickslock);
     ticks++;
     if (ticks % BOOST_TICKS == 0)
@@ -213,6 +214,8 @@ devintr()
 
     // irq indicates which device interrupted.
     int irq = plic_claim();
+    if (irq)
+      krand_mix(((uint64)irq << 48) ^ r_sepc());
 
     if (irq == UART0_IRQ) {
       uartintr();
