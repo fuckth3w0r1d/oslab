@@ -735,7 +735,7 @@ sched_boost(struct cpu *c)
     return;
 
   acquire(&q->lock);
-  for (int i = 1; i < NPRIO; i++) {
+  for (int i = NPRIO - 1; i >= 1; i--) {
     for (struct proc *p = q->head[i]; p; p = p->qnext) {
       p->prio = 0;
       p->remaining = quantum[0];
@@ -854,8 +854,12 @@ ksetpriority(int prio)
   acquire(&p->lock);
   old = p->prio;
   p->prio = prio;
-  p->remaining = quantum[prio];
-  p->ticks_used = 0;
+  if (prio > old) {
+    p->remaining = quantum[prio];
+    p->ticks_used = 0;
+  } else if (p->remaining > quantum[prio]) {
+    p->remaining = quantum[prio];
+  }
   release(&p->lock);
 
   if (prio > old)
